@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "하루안부 — 내 폰에만 저장하는 몸 상태 기록",
+  "short_name": "하루안부",
+  "description": "성인 수면·컨디션부터 아이 체온·해열제·증상까지 사실만 간단히 기록하고, 최근 48시간을 1장 요약표로 정리해 보여 주는 앱입니다. 입력한 내용은 기기에만 저장됩니다.",
+  "lang": "ko-KR",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#F4F9FC",
+  "theme_color": "#2B6C84",
+  "categories": ["health", "medical", "lifestyle"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

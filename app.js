@@ -1,0 +1,2211 @@
+/* 하루안부 — app.js
+ * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
+ * 외부 서버 전송·회원가입·외부 API 호출 없음.
+ */
+(function () {
+  'use strict';
+
+  var APP_TITLE = '하루안부 — 내 폰에만 저장하는 몸 상태 기록';
+  var STORAGE_KEYS = {
+    adult: 'haru_anbu_adult_v1',
+    child: 'haru_anbu_child_v1',
+    ui: 'haru_anbu_ui_v1'
+  };
+
+  // 인앱 브라우저 안내 배너를 이번 세션에서 닫았는지 기록하는 열쇠(sessionStorage).
+  var INAPP_DISMISS_KEY = 'haru_anbu_inapp_dismissed_v1';
+
+  // 요약표가 폰 한 화면에 들어오도록 시간순 상세 메모는 기본적으로 최근 3건만 보여 준다.
+  var SUMMARY_ENTRY_LIMIT = 3;
+
+  /* ───────────── 상수 ───────────── */
+
+  var ADULT_SLEEP = [
+    { key: '3h-', label: '3시간 이하' },
+    { key: '4-5h', label: '4~5시간' },
+    { key: '6-7h', label: '6~7시간' },
+    { key: '8h+', label: '8시간 이상' }
+  ];
+  var ADULT_COND = [
+    { key: 'very-bad', label: '매우나쁨' },
+    { key: 'tired', label: '피곤함' },
+    { key: 'normal', label: '보통' },
+    { key: 'good', label: '양호' },
+    { key: 'great', label: '좋음' }
+  ];
+
+  var ADULT_GROUPS = [
+    { key: 'freq', label: '자주', items: ['두통', '어지럼', '속쓰림', '피로감'] },
+    { key: 'resp', label: '호흡기', items: ['기침·가래', '목 따가움', '코막힘', '숨참'] },
+    { key: 'digest', label: '소화', items: ['메스꺼움', '구토', '설사·복통', '변비', '소화 안 됨'] },
+    { key: 'pain', label: '통증·근육', items: ['어깨·허리', '손발 저림', '관절 시림', '근육통', '눈 피로'] },
+    { key: 'mind', label: '기분·잠', items: ['불면', '가슴 두근거림', '불안·초조', '집중 안 됨', '의욕 저하'] },
+    { key: 'skin', label: '피부·기타', items: ['두드러기', '가려움', '붓기', '식은땀', '오한', '미열', '입안 헐음'] }
+  ];
+  var ADULT_PRIMARY = ADULT_GROUPS[0].items;
+  var ADULT_ALL = ADULT_GROUPS.reduce(function (acc, g) { return acc.concat(g.items); }, []);
+
+  var CHILD_PRIMARY = ['콧물·기침', '목·귀 아픔', '구토·설사', '발진·두드러기', '물 잘 마심', '식사 소량', '기운 처짐'];
+  var CHILD_MORE_SYMPTOMS = ['열감·땀', '배앓이', '눈곱', '소변 적음', '숨 찬 느낌', '잠투정'];
+  var CHILD_MORE_CARE = ['약 잘 먹음', '잘 잤음', '안아달라 보챔', '미온수 닦음', '기운 회복'];
+  var CHILD_CARE = ['물 잘 마심', '식사 소량', '약 잘 먹음', '잘 잤음', '안아달라 보챔', '미온수 닦음', '기운 회복'];
+  var CHILD_ALL = CHILD_PRIMARY.concat(CHILD_MORE_SYMPTOMS, CHILD_MORE_CARE);
+
+  var MED = {
+    acetaminophen: {
+      key: 'acetaminophen',
+      name: '아세트아미노펜',
+      brand: '타이레놀',
+      full: '아세트아미노펜(타이레놀)',
+      short: '타이레놀'
+    },
+    nsaid: {
+      key: 'nsaid',
+      name: '이부프로펜·덱시부프로펜',
+      brand: '부루펜/맥시',
+      full: '이부프로펜·덱시부프로펜(부루펜·맥시)',
+      short: '부루펜·맥시'
+    }
+  };
+
+  var MIC_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 18v3M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+  var BEAR_SVG = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="9" cy="11" r="6.5" fill="#FFE9D6"/><circle cx="31" cy="11" r="6.5" fill="#FFE9D6"/><circle cx="9" cy="11" r="3.2" fill="#F2B79E"/><circle cx="31" cy="11" r="3.2" fill="#F2B79E"/><ellipse cx="20" cy="22" rx="14.5" ry="13" fill="#FFF3E6"/><ellipse cx="20" cy="25.5" rx="6" ry="4.6" fill="#FFE2CC"/><circle cx="14.5" cy="20.5" r="1.9" fill="#4A332C"/><circle cx="25.5" cy="20.5" r="1.9" fill="#4A332C"/><ellipse cx="20" cy="24" rx="2.2" ry="1.5" fill="#6B4A3C"/><path d="M20 25.5v2.2M20 27.7c-1.4 1.4-3 1.4-4 .2M20 27.7c1.4 1.4 3 1.4 4 .2" stroke="#6B4A3C" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="11.5" cy="24.5" r="1.8" fill="#F5A88E" opacity=".7"/><circle cx="28.5" cy="24.5" r="1.8" fill="#F5A88E" opacity=".7"/></svg>';
+
+  var ONB_SLIDES = [
+    {
+      badge: '개인정보 보호',
+      title: '기록은 오직<br>내 휴대폰에만 남아요',
+      cards: [
+        { t: '회원가입 · 서버 저장 없음', d: '외부 서버로 전송되지 않아 민감한 건강 기록도 안심할 수 있어요.' },
+        { t: '성인 · 아동 완전 분리', d: '본인 기록과 아이 기록이 섞이지 않게 따로 저장됩니다.' },
+        { t: '브라우저 데이터 삭제 주의', d: '브라우저 캐시를 지우면 기록이 사라지니 중요 기록은 요약표로 저장하세요.' }
+      ],
+      btn: '다음 (1/3) →'
+    },
+    {
+      badge: '쉬운 입력 방법',
+      title: '손이 바쁠 땐 말로,<br>조용한 곳에선 터치로',
+      cards: [
+        { t: '마이크 눌러 5초 음성 기록', d: '“우리 아이 38.4도, 타이레놀 먹임”처럼 말하면 체온과 약을 칸에 채워요.' },
+        { t: '카톡 창 말고 기본 브라우저로', d: '크롬·사파리에서 열어야 음성 입력이 되고, 홈 화면 아이콘 설치도 가능해요.' },
+        { t: '진료 전후 버튼 하나로 요약', d: '병원에 도착하면 ‘의사 보여주기용 1장’을 눌러 바로 내미세요.' }
+      ],
+      btn: '다음 (2/3) →'
+    },
+    {
+      badge: '꼭 알아둘 점',
+      title: '진단이나 해석 없이<br>사실만 정리해 드려요',
+      cards: [
+        { t: '의학적 판단·처방 아님', d: '증상 검색이나 병명 추측 기능은 제공하지 않으며, 사실 메모 전용입니다.' },
+        { t: '해열제 시간도 사실만 표시', d: '성분별 마지막 복용 시각만 보여 드려요. 추가 복용 여부는 의사·약사와 상의하세요.' },
+        { t: '응급 상황은 즉시 119·병원', d: '고열이 이어지거나 아이가 심하게 처질 땐 기록보다 진료를 먼저 받으세요.' }
+      ],
+      btn: '확인하고 시작하기'
+    }
+  ];
+
+  /* ───────────── 음성 텍스트 파서 (순수 함수) ───────────── */
+
+  var KOR_HOURS = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
+
+  var COND_RULES = [
+    ['very-bad', /매우\s*나쁘|아주\s*나쁘|완전\s*나쁘|엄청\s*나쁘|최악|견딜\s*수\s*없|너무\s*힘들/],
+    ['tired', /피곤|지침|지쳤|녹초|기운이?\s*없|기운\s*없|힘들|몸이\s*무거|안\s*좋|좋지\s*않|별로/],
+    ['normal', /보통|그럭저럭|무난|쏘쏘/],
+    ['good', /양호|괜찮|나아졌|좋아졌|한결|호전/],
+    ['great', /좋음|컨디션\s*좋|좋아|개운|최고|만족/]
+  ];
+
+  // 성인 증상 30종 — 공백을 지운 문자열(flat)에 적용
+  var ADULT_SYM_RULES = [
+    ['두통', /두통|머리가?아[프파]|머리가?지끈|머리가?깨질|편두통/],
+    ['어지럼', /어지럽|어지럼|핑돌|빙빙/],
+    ['속쓰림', /속쓰|속이?쓰|쓰리|위산|명치가?쓰/],
+    ['피로감', /피로|무기력|축처/],
+    ['기침·가래', /기침|가래|재채기/],
+    ['목 따가움', /목이?아[프파]|목아[프파]|목이?따[갑가]|목이?칼칼|인후/],
+    ['코막힘', /코가?막|코막|코가?답답/],
+    ['숨참', /숨이?차|숨차|숨이?참|숨참|숨이?가[뻡빠]/],
+    ['메스꺼움', /메스꺼|메슥|울렁/],
+    ['구토', /구토|토했|토함|토해|게워/],
+    ['설사·복통', /설사|복통|배가?아[프파]|배아[프파]|아랫배가?아/],
+    ['변비', /변비|대변이?안|배변이?안/],
+    ['소화 안 됨', /소화가?안|소화안|체했|더부룩/],
+    ['어깨·허리', /어깨|허리|등이?아[프파]|등아[프파]/],
+    ['손발 저림', /저리|저림|손이?저|발이?저/],
+    ['관절 시림', /관절|무릎이?시|시리|시림/],
+    ['근육통', /근육|몸살|쑤시/],
+    ['눈 피로', /눈이?피로|눈피로|눈이?뻑뻑|눈이?침침/],
+    ['불면', /불면|잠이?안|잠이?오지|뒤척|자다가?깨|자다깨/],
+    ['가슴 두근거림', /두근|심장이?빨리|가슴이?떨/],
+    ['불안·초조', /불안|초조|긴장|조마조마/],
+    ['집중 안 됨', /집중이?안|집중안|머리가?안돌아|산만/],
+    ['의욕 저하', /의욕|하기?싫|귀찮/],
+    ['두드러기', /두드러기/],
+    ['가려움', /가렵|가려움|긁고/],
+    ['붓기', /붓기|부어|부종/],
+    ['식은땀', /식은땀|땀이?많|땀을?흘/],
+    ['오한', /오한|춥고?떨|한기가/],
+    ['미열', /미열|열이?조금|살짝?열/],
+    ['입안 헐음', /입안이?헐|입병|구내염/]
+  ];
+
+  // 아동 증상 11종
+  var CHILD_SYM_RULES = [
+    ['콧물·기침', /콧물|기침|재채기/],
+    ['목·귀 아픔', /목이?아[프파]|목아[프파]|귀가?아[프파]|귀아[프파]|귀를?잡|귀를?만져/],
+    ['구토·설사', /구토|토했|토함|토해|설사|게워/],
+    ['발진·두드러기', /발진|두드러기|붉게|뭐가?났|땀띠/],
+    ['기운 처짐', /기운이?없|기운없|축처|처져|늘어져/],
+    ['열감·땀', /열감|땀이|땀을|후끈|뜨거워|이마가?뜨/],
+    ['배앓이', /배앓|배를?아[프파]|배가?아[프파]|배아[프파]/],
+    ['눈곱', /눈곱/],
+    ['소변 적음', /소변이?적|소변적|소변이?안|쉬를?안|쉬가?적/],
+    ['숨 찬 느낌', /숨이?차|숨차|숨참|숨이?가[뻡빠]/],
+    ['잠투정', /잠투정|낮잠을?안|낮잠을?거부/]
+  ];
+
+  // 아동 돌봄 기록 7종
+  var CHILD_CARE_RULES = [
+    ['물 잘 마심', /물(을)?[가-힣]{0,5}(마|먹)|물(반|한)/],
+    ['식사 소량', /식사(를)?조금|밥을?조금|밥조금|조금먹|죽을?조금|죽조금|식사량이?적|입맛이?없/],
+    ['약 잘 먹음', /약을?먹|약먹|약을?잘/],
+    ['잘 잤음', /푹잤|잘잤|푹자|잘자/],
+    ['안아달라 보챔', /안아달라|안아줘|보채|보챔|업어달라/],
+    ['미온수 닦음', /미온수|목욕|닦아|물수건/],
+    ['기운 회복', /기운이?나|활기|좋아졌|되살아/]
+  ];
+
+  var CARE_NEG = {
+    '물 잘 마심': /물[을를]?\s*(안|못|거의\s*안|별로\s*안)\s*(마|먹)/,
+    '식사 소량': /(밥|식사|죽)[을를]?\s*(안|못|거의\s*안)\s*(먹|해|했)/,
+    '약 잘 먹음': /약[을를]?\s*(안|못|거의\s*안)\s*먹/,
+    '잘 잤음': /(잘|푹)\s*(못|안)\s*(잤|자)/
+  };
+
+  var MED_KEYWORDS = [
+    { kw: '아세트아미노펜', ing: 'acetaminophen' },
+    { kw: '덱시부프로펜', ing: 'nsaid' },
+    { kw: '이부프로펜', ing: 'nsaid' },
+    { kw: '맥시부펜', ing: 'nsaid' },
+    { kw: '덱시부펜', ing: 'nsaid' },
+    { kw: '타이레놀', ing: 'acetaminophen' },
+    { kw: '부루펜', ing: 'nsaid' },
+    { kw: '아세트', ing: 'acetaminophen' },
+    { kw: '챔프', ing: 'acetaminophen' }
+  ];
+  var MED_RE = new RegExp(MED_KEYWORDS.map(function (k) { return k.kw; }).join('|'), 'g');
+
+  function bucketSleep(n) {
+    if (n <= 3) return '3h-';
+    if (n <= 5) return '4-5h';
+    if (n <= 7) return '6-7h';
+    return '8h+';
+  }
+
+  function parseSleepFromText(text) {
+    var t = text.replace(/(열한|열두|다섯|여섯|일곱|여덟|아홉|한|두|세|네|열)\s*시간/g, function (m, w) {
+      return (KOR_HOURS[w] || w) + '시간';
+    });
+    // "한 시간 뒤에", "두 시간 후" 같은 경과 시간 표현은 수면 시간이 아님
+    var offsetAfter = /^\s*(뒤|후|전|만에|만|동안|지나|쯤|간격|마다|째)/;
+    var m = t.match(/(\d{1,2})\s*(?:~|-|–|에서|부터)\s*(\d{1,2})\s*시간/);
+    if (m) {
+      var after = t.slice(m.index + m[0].length);
+      var hi = parseInt(m[2], 10);
+      if (!offsetAfter.test(after) && hi >= 0 && hi <= 16) return bucketSleep(hi);
+    }
+    var re = /(\d{1,2})\s*시간/g, mm;
+    while ((mm = re.exec(t)) !== null) {
+      var after1 = t.slice(mm.index + mm[0].length);
+      if (offsetAfter.test(after1)) continue;
+      var n = parseInt(mm[1], 10);
+      if (n >= 0 && n <= 16) return bucketSleep(n);
+    }
+    if (/밤새|뜬눈|한숨도|거의\s*못\s*잤|잠을?\s*못\s*잤|거의\s*안\s*잤/.test(t)) return '3h-';
+    return null;
+  }
+
+  function isMedNegated(text, start, end) {
+    var before = text.slice(Math.max(0, start - 3), start);
+    var after = text.slice(end, Math.min(text.length, end + 8));
+    if (/(안|못)\s*$/.test(before)) return true;
+    if (/^\s*(은|는|이|가|을|를|도)?\s*(안|못|아직|않|없)/.test(after)) return true;
+    return false;
+  }
+
+  function parseTimePhrase(text) {
+    var m = text.match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+    if (m) {
+      var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+      if (hh <= 23 && mm <= 59) return { h: hh, m: mm, hm: pad2(hh) + ':' + pad2(mm) };
+    }
+    var marker = null, h = null, mi = 0;
+    m = text.match(/(오전|오후|아침|점심|저녁|밤|새벽)\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?/);
+    if (m) {
+      marker = m[1];
+      h = parseInt(m[2], 10);
+      mi = m[3] ? parseInt(m[3], 10) : (m[4] ? 30 : 0);
+    } else {
+      m = text.match(/(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?/);
+      if (!m) return null;
+      h = parseInt(m[1], 10);
+      mi = m[2] ? parseInt(m[2], 10) : (m[3] ? 30 : 0);
+    }
+    if (h > 23 || mi > 59) return null;
+    if (marker) {
+      if ((marker === '오후' || marker === '점심' || marker === '저녁' || marker === '밤') && h < 12) h += 12;
+      if ((marker === '새벽' || marker === '아침') && h === 12) h = 0;
+    }
+    return { h: h, m: mi, hm: pad2(h) + ':' + pad2(mi) };
+  }
+
+  /**
+   * 한국어 음성/텍스트 메모를 사실 항목으로만 나눠 읽는 파서.
+   * 병명 추측·의학적 해석은 하지 않고, 말한 낱말을 해당 칸에 옮기기만 한다.
+   * @param {string} raw 말한 내용
+   * @param {'adult'|'child'} scope
+   */
+  function parseKoreanNote(raw, scope) {
+    var orig = String(raw == null ? '' : raw);
+    var text = orig
+      .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+      .replace(/．/g, '.')
+      .replace(/\s+/g, ' ')
+      .trim();
+    var flat = text.replace(/\s+/g, '');
+    var out = {
+      raw: text, temp: null, sleep: null, cond: null,
+      symptoms: [], care: [], meds: [], medLabels: [], medTime: null
+    };
+    if (!text) return out;
+
+    // 체온: "38.4도", "38.4℃", "38.4°C", "체온 38.4"
+    var tm = text.match(/(\d{2})(?:\.(\d))?\s*(?:도|℃|°c|°|씨)/i);
+    if (!tm) tm = text.match(/(?:체온|열)\s*(?:이|가|은|는)?\s*(\d{2})(?:\.(\d))?/);
+    if (tm) {
+      var tv = parseFloat(tm[1] + (tm[2] ? '.' + tm[2] : ''));
+      if (tv >= 34 && tv <= 43) out.temp = Math.round(tv * 10) / 10;
+    }
+
+    // 수면 시간
+    out.sleep = parseSleepFromText(text);
+
+    // 컨디션
+    for (var ci = 0; ci < COND_RULES.length; ci++) {
+      if (COND_RULES[ci][1].test(text)) { out.cond = COND_RULES[ci][0]; break; }
+    }
+
+    // 증상
+    var symRules = scope === 'child' ? CHILD_SYM_RULES : ADULT_SYM_RULES;
+    for (var si = 0; si < symRules.length; si++) {
+      if (symRules[si][1].test(flat) && out.symptoms.indexOf(symRules[si][0]) === -1) out.symptoms.push(symRules[si][0]);
+    }
+
+    // 아동 돌봄
+    if (scope === 'child') {
+      for (var ki = 0; ki < CHILD_CARE_RULES.length; ki++) {
+        var cname = CHILD_CARE_RULES[ki][0];
+        if (!CHILD_CARE_RULES[ki][1].test(flat)) continue;
+        if (CARE_NEG[cname] && CARE_NEG[cname].test(text)) continue;
+        if (out.care.indexOf(cname) === -1) out.care.push(cname);
+      }
+    }
+
+    // 해열제 성분
+    MED_RE.lastIndex = 0;
+    var mm, seen = {};
+    while ((mm = MED_RE.exec(text)) !== null) {
+      var kw = mm[0];
+      var ing = null;
+      for (var mi2 = 0; mi2 < MED_KEYWORDS.length; mi2++) {
+        if (MED_KEYWORDS[mi2].kw === kw) { ing = MED_KEYWORDS[mi2].ing; break; }
+      }
+      if (!ing) continue;
+      if (isMedNegated(text, mm.index, mm.index + kw.length)) continue;
+      if (!seen[ing]) {
+        seen[ing] = true;
+        out.meds.push(ing);
+        out.medLabels.push(kw);
+      }
+    }
+
+    // 해열제 복용 시각
+    out.medTime = parseTimePhrase(text);
+    return out;
+  }
+
+  /* ───────────── 유틸 ───────────── */
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function uid() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function tsOf(x) { return new Date(x.ts).getTime(); }
+  function byTsAsc(a, b) { return tsOf(a) - tsOf(b); }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtHM(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function fmtMD(d) { return (d.getMonth() + 1) + '/' + d.getDate(); }
+  function fmtMDHM(ts) { var d = new Date(ts); return fmtMD(d) + ' ' + fmtHM(d); }
+  function hmOf(d) { return fmtHM(d instanceof Date ? d : new Date(d)); }
+  function nowHM() { return fmtHM(new Date()); }
+  function isToday(d) {
+    var n = new Date();
+    return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  }
+  function isYesterday(d) {
+    var n = new Date();
+    var y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    return d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate();
+  }
+  function elapsedText(ts) {
+    var m = Math.floor((Date.now() - ts) / 60000);
+    if (m <= 0) return '방금 전';
+    if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60);
+    if (h < 24) {
+      var mm = m % 60;
+      return mm ? h + '시간 ' + mm + '분 전' : h + '시간 전';
+    }
+    return Math.floor(h / 24) + '일 전';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function labelOf(list, key) {
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i].label;
+    return '';
+  }
+  function htmlToText(html) {
+    var d = document.createElement('div');
+    d.innerHTML = html;
+    return (d.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+  function toggleSet(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
+  function appendNote(prev, add) {
+    var p = String(prev || '').trim();
+    var a = String(add || '').trim();
+    if (!p) return a;
+    if (!a) return p;
+    return p + ' / ' + a;
+  }
+  function resolveTimeInput(hm, baseNow) {
+    var now = baseNow || new Date();
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || ''));
+    if (!m) return new Date(now.getTime());
+    var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+    if (h > 23 || mi > 59) return new Date(now.getTime());
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi, 0, 0);
+    if (d.getTime() > now.getTime() + 5 * 60000) d.setDate(d.getDate() - 1);
+    return d;
+  }
+  function resolveMedTime(tp) {
+    var now = new Date();
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), tp.h, tp.m, 0, 0);
+    if (d.getTime() > now.getTime() + 10 * 60000) d.setDate(d.getDate() - 1);
+    return d;
+  }
+
+  /* ───────────── 상태 · 저장 ───────────── */
+
+  function defaultAdult() {
+    return { v: 1, memo: { meds: '없음', allergy: '없음' }, records: [], custom: [] };
+  }
+  function defaultChild() {
+    return {
+      v: 1,
+      profile: { name: '우리 아이', age: '', weight: '', allergy: '없음' },
+      temps: [], meds: [], checks: [], custom: []
+    };
+  }
+  function defaultUi() {
+    return { onboardingDone: false, view: 'adult', adultTab: 'pre', adultMore: false, childMore: false };
+  }
+
+  function normalizeAdult(a) {
+    var out = defaultAdult();
+    if (!a || typeof a !== 'object') return out;
+    if (a.memo && typeof a.memo === 'object') {
+      if (typeof a.memo.meds === 'string') out.memo.meds = a.memo.meds;
+      if (typeof a.memo.allergy === 'string') out.memo.allergy = a.memo.allergy;
+    }
+    if (Array.isArray(a.records)) {
+      out.records = a.records.filter(function (r) { return r && r.id && r.ts; }).map(function (r) {
+        return {
+          id: String(r.id),
+          type: r.type === 'med' ? 'med' : 'state',
+          ts: String(r.ts),
+          sleep: r.sleep ? String(r.sleep) : null,
+          cond: r.cond ? String(r.cond) : null,
+          symptoms: Array.isArray(r.symptoms) ? r.symptoms.map(String) : [],
+          note: typeof r.note === 'string' ? r.note : '',
+          medName: typeof r.medName === 'string' ? r.medName : '',
+          medTime: typeof r.medTime === 'string' ? r.medTime : ''
+        };
+      });
+    }
+    if (Array.isArray(a.custom)) out.custom = a.custom.map(String).filter(Boolean).slice(0, 20);
+    return out;
+  }
+  function normalizeChild(c) {
+    var out = defaultChild();
+    if (!c || typeof c !== 'object') return out;
+    if (c.profile && typeof c.profile === 'object') {
+      var p = c.profile;
+      out.profile.name = typeof p.name === 'string' && p.name.trim() ? p.name : '우리 아이';
+      out.profile.age = p.age == null ? '' : String(p.age);
+      out.profile.weight = p.weight == null ? '' : String(p.weight);
+      out.profile.allergy = typeof p.allergy === 'string' ? p.allergy : '없음';
+    }
+    if (Array.isArray(c.temps)) {
+      out.temps = c.temps.filter(function (t) { return t && t.id && t.ts && typeof t.value === 'number' && isFinite(t.value); })
+        .map(function (t) { return { id: String(t.id), ts: String(t.ts), value: Math.round(t.value * 10) / 10 }; });
+    }
+    if (Array.isArray(c.meds)) {
+      out.meds = c.meds.filter(function (m) { return m && m.id && m.ts && (m.ingredient === 'acetaminophen' || m.ingredient === 'nsaid'); })
+        .map(function (m) { return { id: String(m.id), ts: String(m.ts), ingredient: m.ingredient, note: typeof m.note === 'string' ? m.note : '' }; });
+    }
+    if (Array.isArray(c.checks)) {
+      out.checks = c.checks.filter(function (k) { return k && k.id && k.ts; }).map(function (k) {
+        return {
+          id: String(k.id), ts: String(k.ts),
+          symptoms: Array.isArray(k.symptoms) ? k.symptoms.map(String) : [],
+          care: Array.isArray(k.care) ? k.care.map(String) : [],
+          note: typeof k.note === 'string' ? k.note : ''
+        };
+      });
+    }
+    if (Array.isArray(c.custom)) out.custom = c.custom.map(String).filter(Boolean).slice(0, 20);
+    return out;
+  }
+  function normalizeUi(u) {
+    var out = defaultUi();
+    if (!u || typeof u !== 'object') return out;
+    out.onboardingDone = !!u.onboardingDone;
+    out.view = u.view === 'child' ? 'child' : 'adult';
+    out.adultTab = u.adultTab === 'post' ? 'post' : 'pre';
+    out.adultMore = !!u.adultMore;
+    out.childMore = !!u.childMore;
+    return out;
+  }
+
+  var state = {
+    adult: defaultAdult(),
+    child: defaultChild(),
+    ui: defaultUi(),
+    view: 'adult',
+    summaryScope: 'adult',
+    summaryFrom: 'adult',
+    summaryExpanded: false,
+    form: null,
+    voice: null,
+    modal: null,
+    onb: { index: 0, checked: false },
+    toastTimer: null,
+    speakErrorShown: false
+  };
+
+  var deferredPrompt = null;
+  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var recog = null;
+  var listeningScope = null;
+
+  function newForms() {
+    return {
+      adultPre: { sleep: null, cond: null, symptoms: new Set(), note: '' },
+      adultPost: { cond: null, symptoms: new Set(), note: '', medName: '', medTime: '' },
+      child: { tempValue: '37.0', tempTime: '', symptoms: new Set(), note: '' }
+    };
+  }
+
+  function storageGet(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function storageSet(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+      return true;
+    } catch (e) {
+      toast('이 브라우저에 저장하지 못했어요. 저장 공간이나 시크릿 모드를 확인해 주세요.');
+      return false;
+    }
+  }
+  function saveAdult() { return storageSet(STORAGE_KEYS.adult, state.adult); }
+  function saveChild() { return storageSet(STORAGE_KEYS.child, state.child); }
+  function saveUi() { return storageSet(STORAGE_KEYS.ui, state.ui); }
+
+  function loadState() {
+    state.adult = normalizeAdult(storageGet(STORAGE_KEYS.adult));
+    state.child = normalizeChild(storageGet(STORAGE_KEYS.child));
+    state.ui = normalizeUi(storageGet(STORAGE_KEYS.ui));
+    state.view = state.ui.view === 'child' ? 'child' : 'adult';
+    state.form = newForms();
+    // 마지막 체온을 다음 입력 기본값으로
+    if (state.child.temps.length) {
+      var last = state.child.temps.slice().sort(byTsAsc).pop();
+      state.form.child.tempValue = last.value.toFixed(1);
+    }
+  }
+
+  function childName() {
+    var n = String(state.child.profile.name == null ? '' : state.child.profile.name).trim();
+    return n || '우리 아이';
+  }
+  function childLabel() {
+    var a = String(state.child.profile.age == null ? '' : state.child.profile.age).trim();
+    return childName() + (a !== '' ? '(' + a + '세)' : '');
+  }
+
+  /* ───────────── 토스트 ───────────── */
+
+  function toast(msg) {
+    var el = $('#toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  /* ───────────── 렌더: 헤더 ───────────── */
+
+  function headerIcons() {
+    return '<div class="hdr-btns">' +
+      '<button type="button" class="hdr-pill" data-action="guide">안내</button>' +
+      '<button type="button" class="hdr-pill" data-action="install">설치</button>' +
+      '<button type="button" class="hdr-pill hdr-i" data-action="localInfo" aria-label="내 폰만 저장 안내">i</button>' +
+      '</div>';
+  }
+
+  function renderHeader() {
+    var el = $('#appHeader');
+    if (state.view === 'summary') { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    var isAdult = state.view === 'adult';
+    var seg = '<div class="seg" role="tablist" aria-label="기록 대상 선택">' +
+      '<button type="button" class="seg-btn" role="tab" aria-selected="' + (isAdult ? 'true' : 'false') + '" data-action="switchAdult">성인 · 본인</button>' +
+      '<button type="button" class="seg-btn" role="tab" aria-selected="' + (isAdult ? 'false' : 'true') + '" data-action="switchChild">아동 · ' + esc(childLabel()) + '</button>' +
+      '</div>';
+    if (isAdult) {
+      el.className = 'app-header';
+      el.innerHTML =
+        '<div class="hdr-top"><h1 class="brand"><span class="brand-text">하루안부</span></h1>' + headerIcons() + '</div>' +
+        seg +
+        '<button type="button" class="memo-line" data-action="editMemo" aria-label="고정 메모 편집">' +
+        '<span class="memo-tag">고정 메모 ·&nbsp;</span>' +
+        '<span class="memo-text">복용약: ' + esc((state.adult.memo.meds || '').trim() || '없음') + ' | 알레르기: ' + esc((state.adult.memo.allergy || '').trim() || '없음') + '</span>' +
+        '<span class="edit-ic" aria-hidden="true">✎</span></button>';
+    } else {
+      var p = state.child.profile;
+      var age = String(p.age == null ? '' : p.age).trim();
+      var wt = String(p.weight == null ? '' : p.weight).trim();
+      el.className = 'app-header child';
+      el.innerHTML =
+        '<div class="hdr-top"><h1 class="brand child-brand"><span class="brand-bear" aria-hidden="true">' + BEAR_SVG + '</span><span class="brand-text">' + esc(childName()) + ' 하루안부</span></h1>' + headerIcons() + '</div>' +
+        seg +
+        '<button type="button" class="memo-line" data-action="editChildInfo" aria-label="아이 정보 편집">' +
+        '<span class="memo-tag">아이 정보 ·&nbsp;</span>' +
+        '<span class="memo-text">나이 ' + (age ? esc(age) + '세' : '미입력') + ' · 체중 ' + (wt ? esc(wt) + 'kg' : '미입력') + ' · 알레르기 ' + esc((p.allergy || '').trim() || '없음') + '</span>' +
+        '<span class="edit-ic" aria-hidden="true">✎</span></button>';
+    }
+  }
+
+  /* ───────────── 렌더: 음성 카드 ───────────── */
+
+  function voiceCardHtml(scope, opts) {
+    var v = state.voice && state.voice.scope === scope ? state.voice : null;
+    var listening = !!(v && v.status === 'listening');
+    var sub = listening
+      ? (v.interim ? '“' + esc(v.interim) + '”' : '듣고 있어요… 말씀해 주세요')
+      : opts.placeholder;
+    var extra = '';
+    if (listening) {
+      extra += '<p class="voice-msg">듣는 중이에요. 말씀을 마치면 자동으로 멈춰요. <button type="button" class="link-btn" data-action="voiceStop">멈추기</button></p>';
+    }
+    if (v && v.status === 'error' && v.error) extra += '<p class="voice-msg error">' + esc(v.error) + '</p>';
+    if (v && v.result) extra += renderVoiceResult(scope, v.result);
+    if (v && v.kbOpen) {
+      extra += '<div class="voice-kb"><div class="kb-row">' +
+        '<input class="kb-input" id="voiceKbInput" data-model="voiceKb" type="text" maxlength="120" placeholder="말하듯 적어 보세요. 예) 어젯밤 4시간 자고 두통이 있어" value="' + esc(v.kbText || '') + '" aria-label="글로 남기기">' +
+        '<button type="button" class="kb-btn" data-action="voiceApplyKb" data-scope="' + scope + '">반영</button></div>' +
+        '<p class="vr-note">적은 내용에서 체온·증상·해열제·수면을 찾아 칸에 채워요. 말한 내용은 메모에 그대로 남아요.</p></div>';
+    }
+    var kbLabel = (v && v.kbOpen) ? '키보드 입력 닫기' : '음성 대신 글로 남기기';
+    return '<section class="card voice-card' + (listening ? ' listening' : '') + '">' +
+      '<button type="button" class="voice-main" data-action="voice" data-scope="' + scope + '" aria-label="' + (listening ? '음성 입력 멈추기' : '음성으로 기록하기') + '">' +
+      '<span class="mic-orb" aria-hidden="true">' + MIC_SVG + '</span>' +
+      '<span class="voice-text"><strong class="voice-title">' + esc(opts.title) + '</strong><span class="voice-sub">' + sub + '</span></span>' +
+      '</button>' +
+      extra +
+      '<div class="voice-foot"><button type="button" class="link-btn" data-action="voiceKeyboard" data-scope="' + scope + '">' + kbLabel + '</button></div>' +
+      '</section>';
+  }
+
+  function renderVoiceResult(scope, p) {
+    if (scope === 'child') {
+      var tags = [];
+      if (p.temp != null) tags.push('체온 ' + p.temp.toFixed(1) + '℃');
+      p.meds.forEach(function (m, i) {
+        tags.push('해열제 ' + esc(p.medLabels[i] || MED[m].short));
+      });
+      p.symptoms.forEach(function (s) { tags.push(esc(s)); });
+      p.care.forEach(function (s) { tags.push(esc(s)); });
+      var btns = [];
+      if (p.temp != null) btns.push('<button type="button" class="vr-btn" data-action="voiceAct" data-kind="temp">체온 기록</button>');
+      p.meds.forEach(function (m, i) {
+        btns.push('<button type="button" class="vr-btn" data-action="voiceAct" data-kind="med" data-ing="' + m + '">' + esc(p.medLabels[i] || MED[m].short) + ' 기록</button>');
+      });
+      if (p.symptoms.length || p.care.length) btns.push('<button type="button" class="vr-btn" data-action="voiceAct" data-kind="check">증상·돌봄 저장</button>');
+      return '<div class="voice-result">' +
+        '<div class="vr-head"><span>말에서 찾은 내용</span><button type="button" class="vr-clear" data-action="voiceClear" data-scope="child">닫기</button></div>' +
+        (tags.length
+          ? '<div class="vr-tags">' + tags.map(function (t) { return '<span class="vr-tag">' + t + '</span>'; }).join('') + '</div>'
+          : '<p class="vr-note">체온·증상·해열제 낱말을 찾지 못했어요. 말한 내용은 메모에 적어 뒀어요.</p>') +
+        (btns.length
+          ? '<div class="vr-actions">' + btns.join('') + '</div><p class="vr-note">체온·증상은 아래 칸에 채워 뒀어요. 버튼을 누르면 바로 기록돼요.</p>'
+          : '') +
+        '</div>';
+    }
+    var tags2 = [];
+    if (p.sleep) tags2.push('수면 ' + labelOf(ADULT_SLEEP, p.sleep));
+    if (p.cond) tags2.push('컨디션 ' + labelOf(ADULT_COND, p.cond));
+    if (p.symptoms.length) tags2.push('증상 ' + p.symptoms.join(', '));
+    if (scope === 'adult-post') {
+      if (p.medLabels.length) tags2.push('약 ' + p.medLabels.join(', '));
+      if (p.medTime) tags2.push('시각 ' + p.medTime.hm);
+    }
+    return '<div class="voice-result">' +
+      '<div class="vr-head"><span>말에서 찾은 내용</span><button type="button" class="vr-clear" data-action="voiceClear" data-scope="' + scope + '">닫기</button></div>' +
+      (tags2.length
+        ? '<div class="vr-tags">' + tags2.map(function (t) { return '<span class="vr-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
+          '<p class="vr-note">아래 칸에 채워 뒀어요. 확인한 뒤 저장 버튼을 눌러 주세요.</p>'
+        : '<p class="vr-note">선택할 항목을 찾지 못했어요. 말한 내용은 메모에 적어 뒀어요.</p>') +
+      '</div>';
+  }
+
+  /* ───────────── 렌더: 성인 ───────────── */
+
+  function adultSymChip(sym, set, form) {
+    var sel = set.has(sym);
+    return '<button type="button" class="chip' + (sel ? ' sel-sym' : '') + '" data-action="toggleAdultSym" data-form="' + form + '" data-sym="' + esc(sym) + '" aria-pressed="' + sel + '">' + esc(sym) + '</button>';
+  }
+
+  function adultSymSections(set, form, more) {
+    var primary = ADULT_GROUPS[0].items.map(function (s) { return adultSymChip(s, set, form); }).join('');
+    var moreHtml = '';
+    if (more) {
+      moreHtml = '<div class="sym-more">' +
+        ADULT_GROUPS.slice(1).map(function (g) {
+          return '<div class="group-label">' + esc(g.label) + '</div><div class="chip-grid">' +
+            g.items.map(function (s) { return adultSymChip(s, set, form); }).join('') + '</div>';
+        }).join('') +
+        '<div class="group-label">직접 입력</div><div class="chip-grid">' +
+        state.adult.custom.map(function (s) { return adultSymChip(s, set, form); }).join('') +
+        '<button type="button" class="chip chip-add" data-action="openCustom" data-scope="adult">+ 직접입력</button>' +
+        '</div></div>';
+    }
+    return '<div class="chip-grid">' + primary + '</div>' + moreHtml;
+  }
+
+  function adultListRow(r) {
+    var d = new Date(tsOf(r));
+    if (r.type === 'state') {
+      var main = [];
+      if (r.sleep) main.push('수면 ' + labelOf(ADULT_SLEEP, r.sleep));
+      if (r.cond) main.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
+      var sub = [];
+      if (r.symptoms.length) sub.push(r.symptoms.join(', '));
+      if (r.note) sub.push(r.note);
+      return '<div class="list-row">' +
+        '<span class="lr-time"><span class="lr-date">' + fmtMD(d) + '</span>' + fmtHM(d) + '</span>' +
+        '<div class="lr-body"><div class="lr-title">' + esc(main.join(' · ') || '메모만 기록') + '</div>' +
+        (sub.length ? '<div class="lr-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>' +
+        '<button type="button" class="lr-del" data-action="delAdultRecord" data-id="' + esc(r.id) + '" aria-label="이 기록 지우기">✕</button></div>';
+    }
+    var mt = r.medTime ? new Date(r.medTime) : d;
+    var sub2 = ['복용 시각 ' + fmtHM(mt) + ' (' + elapsedText(mt.getTime()) + ')'];
+    if (r.cond) sub2.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
+    if (r.symptoms.length) sub2.push(r.symptoms.join(', '));
+    if (r.note) sub2.push(r.note);
+    return '<div class="list-row">' +
+      '<span class="lr-time"><span class="lr-date">' + fmtMD(d) + '</span>' + fmtHM(d) + '</span>' +
+      '<div class="lr-body"><div class="lr-title">복용: ' + esc(r.medName || '이름 미입력') + '</div>' +
+      '<div class="lr-sub">' + esc(sub2.join(' · ')) + '</div></div>' +
+      '<button type="button" class="lr-del" data-action="delAdultRecord" data-id="' + esc(r.id) + '" aria-label="이 기록 지우기">✕</button></div>';
+  }
+
+  function renderAdultPre() {
+    var f = state.form.adultPre;
+    var more = !!state.ui.adultMore;
+    var sleepHtml = ADULT_SLEEP.map(function (o) {
+      var sel = f.sleep === o.key;
+      return '<button type="button" class="chip' + (sel ? ' sel-strong' : '') + '" data-action="toggleSleep" data-key="' + o.key + '" aria-pressed="' + sel + '">' + o.label + '</button>';
+    }).join('');
+    var condHtml = ADULT_COND.map(function (o) {
+      var sel = f.cond === o.key;
+      return '<button type="button" class="chip' + (sel ? ' sel-strong' : '') + '" data-action="toggleCond" data-form="pre" data-key="' + o.key + '" aria-pressed="' + sel + '">' + o.label + '</button>';
+    }).join('');
+    var list = state.adult.records.filter(function (r) { return r.type === 'state'; }).sort(function (a, b) { return tsOf(b) - tsOf(a); }).slice(0, 8);
+    return voiceCardHtml('adult-pre', { title: '말로 편하게 남기기', placeholder: '“어젯밤 4시간 자고 아침에 두통 있어”' }) +
+      '<section class="card"><h2>어젯밤 수면 &amp; 오늘 컨디션</h2>' +
+      '<div class="chip-row" role="group" aria-label="어젯밤 수면 시간">' + sleepHtml + '</div>' +
+      '<div class="chip-row" role="group" aria-label="오늘 컨디션">' + condHtml + '</div></section>' +
+      '<section class="card"><div class="card-head">' +
+      '<h2>어디가 불편하신가요? <small>(여러 개 선택)</small></h2>' +
+      '<button type="button" class="more-btn" data-action="toggleAdultMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (30종)' : '+ 더보기 (30종)') + '</button></div>' +
+      adultSymSections(f.symptoms, 'pre', more) +
+      '<p class="hint">' + (more ? '항목을 누르면 바로 선택/해제돼요. 접으려면 오른쪽 위 [접기 ▲]를 누르세요.' : '↕ [+ 더보기]를 누르면 호흡기·소화·통증·기분·피부 항목까지 펼쳐져요.') + '</p></section>' +
+      '<section class="card"><label class="field-label" for="adultNote">메모 <span class="f-hint">(선택)</span></label>' +
+      '<textarea class="textarea" id="adultNote" data-model="adultPreNote" maxlength="300" placeholder="예) 어젯밤 2시에 깨서 다시 못 잤어요">' + esc(f.note) + '</textarea></section>' +
+      '<button type="button" class="save-btn" data-action="saveAdultState">오늘 상태 기록 저장</button>' +
+      '<section class="list-card"><h2>최근 기록</h2>' +
+      (list.length ? list.map(adultListRow).join('') : '<p class="empty-note">아직 저장한 기록이 없어요. 위에서 고르고 [오늘 상태 기록 저장]을 눌러 보세요.</p>') +
+      '</section>';
+  }
+
+  function renderAdultPost() {
+    var f = state.form.adultPost;
+    var more = !!state.ui.adultMore;
+    var condHtml = ADULT_COND.map(function (o) {
+      var sel = f.cond === o.key;
+      return '<button type="button" class="chip' + (sel ? ' sel-strong' : '') + '" data-action="toggleCond" data-form="post" data-key="' + o.key + '" aria-pressed="' + sel + '">' + o.label + '</button>';
+    }).join('');
+    var list = state.adult.records.filter(function (r) { return r.type === 'med'; }).sort(function (a, b) { return tsOf(b) - tsOf(a); }).slice(0, 8);
+    return voiceCardHtml('adult-post', { title: '말로 편하게 남기기', placeholder: '“10시에 약 먹고 한 시간 뒤에 속이 나아졌어”' }) +
+      '<section class="card"><h2>복용한 약</h2>' +
+      '<div class="field"><label class="field-label" for="adultMedName">약 이름 <span class="f-hint">(선택)</span></label>' +
+      '<input class="text-input" id="adultMedName" data-model="adultPostMedName" type="text" maxlength="30" placeholder="예) 처방약 1정, 타이레놀 1정" value="' + esc(f.medName) + '"></div>' +
+      '<div class="field" style="margin-bottom:0"><label class="field-label" for="adultMedTime">복용 시각</label>' +
+      '<input class="text-input" id="adultMedTime" data-model="adultPostMedTime" type="time" value="' + esc(f.medTime || nowHM()) + '" style="max-width:150px"></div>' +
+      '<p class="modal-note">시각을 바꾸지 않으면 저장하는 순간의 시각으로 기록돼요.</p></section>' +
+      '<section class="card"><h2>약 먹은 뒤 몸 상태</h2>' +
+      '<div class="chip-row" role="group" aria-label="약 먹은 뒤 컨디션">' + condHtml + '</div>' +
+      '<div class="card-head" style="margin-top:12px;margin-bottom:10px"><h2 style="font-size:13.5px">나타난 증상·변화 <small>(여러 개 선택)</small></h2>' +
+      '<button type="button" class="more-btn" data-action="toggleAdultMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (30종)' : '+ 더보기 (30종)') + '</button></div>' +
+      adultSymSections(f.symptoms, 'post', more) + '</section>' +
+      '<section class="card"><label class="field-label" for="adultPostNote">메모 <span class="f-hint">(선택)</span></label>' +
+      '<textarea class="textarea" id="adultPostNote" data-model="adultPostNote" maxlength="300" placeholder="예) 10시에 약 먹고 30분 뒤 속쓰림이 가라앉았어요">' + esc(f.note) + '</textarea></section>' +
+      '<button type="button" class="save-btn" data-action="saveAdultPost">약 경과 기록 저장</button>' +
+      '<section class="list-card"><h2>진료 후 약 경과 기록</h2>' +
+      (list.length ? list.map(adultListRow).join('') : '<p class="empty-note">아직 약 경과 기록이 없어요.</p>') +
+      '</section>';
+  }
+
+  function renderAdult() {
+    var el = $('#viewAdult');
+    var isPre = state.ui.adultTab !== 'post';
+    el.innerHTML =
+      '<div class="subtabs" role="tablist" aria-label="기록 종류">' +
+      '<button type="button" class="subtab" role="tab" aria-selected="' + isPre + '" data-action="adultTab" data-tab="pre">진료 전 기록</button>' +
+      '<button type="button" class="subtab" role="tab" aria-selected="' + (!isPre) + '" data-action="adultTab" data-tab="post">진료 후 약 경과</button>' +
+      '</div>' + (isPre ? renderAdultPre() : renderAdultPost());
+  }
+
+  /* ───────────── 렌더: 아동 ───────────── */
+
+  function childChip(sym, set) {
+    var sel = set.has(sym);
+    var care = CHILD_CARE.indexOf(sym) !== -1;
+    return '<button type="button" class="chip ' + (care ? 'care' : 'sym') + (sel ? (care ? ' sel-care' : ' sel-sym') : '') + '" data-action="toggleChildChip" data-sym="' + esc(sym) + '" aria-pressed="' + sel + '">' + esc(sym) + '</button>';
+  }
+
+  function medItemHtml(ing) {
+    var info = MED[ing];
+    var list = state.child.meds.filter(function (m) { return m.ingredient === ing; }).sort(byTsAsc);
+    var last = list[list.length - 1] || null;
+    var status = '<span class="med-none">오늘 기록 없음</span>';
+    if (last) {
+      var d = new Date(tsOf(last));
+      var prefix = isToday(d) ? '' : (isYesterday(d) ? '어제 ' : fmtMD(d) + ' ');
+      status = '<span class="med-hm">' + prefix + fmtHM(d) + '</span> <span class="med-ago">(' + elapsedText(tsOf(last)) + ')</span>';
+    }
+    return '<div class="med-item ' + (ing === 'acetaminophen' ? 'med-acet' : 'med-nsaid') + '">' +
+      '<div class="med-line"><div class="med-name">' + esc(info.name) + ' <small>(' + (ing === 'acetaminophen' ? '타이레놀' : '부루펜/맥시') + ')</small></div>' +
+      '<div class="med-time">' + status + '</div></div>' +
+      '<div class="med-btns">' +
+      '<button type="button" class="med-btn" data-action="medNow" data-ing="' + ing + '">+ 지금 먹였어요</button>' +
+      '<button type="button" class="med-btn ghost" data-action="medLog" data-ing="' + ing + '">시각·메모 넣기</button>' +
+      '</div></div>';
+  }
+
+  function trendInfo(cur, prev) {
+    if (cur == null) return { text: '아직 기록 없음', cls: '' };
+    if (prev == null) return { text: '첫 기록이에요', cls: '' };
+    var d = Math.round((cur - prev) * 10) / 10;
+    if (d >= 0.5) return { text: '많이 올랐어요', cls: 'up' };
+    if (d >= 0.2) return { text: '조금 올랐어요', cls: 'up' };
+    if (d <= -0.5) return { text: '많이 내렸어요', cls: '' };
+    if (d <= -0.2) return { text: '조금 내렸어요', cls: '' };
+    return { text: '그대로예요', cls: '' };
+  }
+
+  function buildTempSvg(pts) {
+    var W = 340, H = 158, L = 30, R = 318, T = 30, B = 112;
+    var vals = pts.map(function (p) { return p.value; });
+    var lo = Math.min.apply(null, vals.concat([37.6]));
+    var hi = Math.max.apply(null, vals.concat([38.2]));
+    lo = Math.floor((lo - 0.3) * 10) / 10;
+    hi = Math.ceil((hi + 0.3) * 10) / 10;
+    if (lo < 34) lo = 34;
+    if (hi - lo < 1.4) hi = lo + 1.4;
+    function y(v) { return T + (hi - v) / (hi - lo) * (B - T); }
+    var n = pts.length;
+    function x(i) { return n === 1 ? (L + R) / 2 : L + i * (R - L) / (n - 1); }
+    var maxV = Math.max.apply(null, vals);
+    var lastIdx = n - 1;
+    var s = '';
+    if (38.0 >= lo && 38.0 <= hi) {
+      var gy = y(38.0);
+      s += '<line x1="' + L + '" y1="' + gy.toFixed(1) + '" x2="' + R + '" y2="' + gy.toFixed(1) + '" stroke="#E8C9BB" stroke-width="1.2" stroke-dasharray="5 5"/>';
+      s += '<text x="' + R + '" y="' + (gy - 6).toFixed(1) + '" text-anchor="end" font-size="10.5" font-weight="700" fill="#C99B8A">38.0°</text>';
+    }
+    if (n > 1) {
+      var linePts = pts.map(function (p, i) { return x(i).toFixed(1) + ',' + y(p.value).toFixed(1); }).join(' ');
+      s += '<polyline points="' + linePts + '" fill="none" stroke="#EB8668" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    pts.forEach(function (p, i) {
+      var cx = x(i), cy = y(p.value);
+      var fill = '#EB8668';
+      if (i === lastIdx) fill = '#2F9E8F';
+      else if (p.value >= 38.0) fill = '#D9534F';
+      var r = i === lastIdx ? 5.2 : 4.6;
+      s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="' + fill + '"/>';
+      var lc = '#D66C4E';
+      var fw = 700;
+      if (i === lastIdx) lc = '#2F8572';
+      else if (p.value === maxV) { lc = '#D64545'; fw = 800; }
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (cy - 10).toFixed(1) + '" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lc + '">' + p.value.toFixed(1) + '°</text>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (H - 14) + '" text-anchor="middle" font-size="10.5" font-weight="600" fill="#9C857B">' + fmtHM(new Date(tsOf(p))) + '</text>';
+    });
+    return '<svg class="temp-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="체온 기록 그래프">' + s + '</svg>';
+  }
+
+  function renderChild() {
+    var el = $('#viewChild');
+    var c = state.child;
+    var f = state.form.child;
+    var name = childName();
+    var more = !!state.ui.childMore;
+    var todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    var all = c.temps.slice().sort(byTsAsc);
+    var pts = all.filter(function (t) { return tsOf(t) >= todayStart.getTime(); });
+    var titleLabel = '오늘 체온';
+    if (!pts.length && all.length) {
+      var dayAgo = Date.now() - 24 * 3600 * 1000;
+      pts = all.filter(function (t) { return tsOf(t) >= dayAgo; });
+      if (pts.length) titleLabel = '최근 24시간 체온';
+    }
+    pts = pts.slice(-8);
+    var latest = all.length ? all[all.length - 1] : null;
+    var prev = all.length > 1 ? all[all.length - 2] : null;
+    var tr = trendInfo(latest ? latest.value : null, prev ? prev.value : null);
+    var maxInfo = '';
+    if (pts.length) {
+      var maxPt = pts[0];
+      pts.forEach(function (p) { if (p.value > maxPt.value) maxPt = p; });
+      maxInfo = '<span class="graph-max">최고 ' + maxPt.value.toFixed(1) + '°C · ' + fmtHM(new Date(tsOf(maxPt))) + ' 기록</span>';
+    }
+    var graphHtml = pts.length
+      ? buildTempSvg(pts)
+      : '<div class="chart-empty">아직 체온 기록이 없어요.<br>아래 − / + 로 체온을 고르고 [기록]을 눌러 보세요.</div>';
+
+    var primaryHtml = CHILD_PRIMARY.map(function (s) { return childChip(s, f.symptoms); }).join('') +
+      '<button type="button" class="chip chip-add" data-action="openCustom" data-scope="child">+ 직접입력</button>';
+    var moreHtml = '';
+    if (more) {
+      moreHtml = '<div class="sym-more">' +
+        '<div class="group-label">증상 더보기</div><div class="chip-grid">' + CHILD_MORE_SYMPTOMS.map(function (s) { return childChip(s, f.symptoms); }).join('') + '</div>' +
+        '<div class="group-label">돌봄 기록</div><div class="chip-grid">' + CHILD_MORE_CARE.map(function (s) { return childChip(s, f.symptoms); }).join('') + '</div>' +
+        (c.custom.length ? '<div class="group-label">직접 입력한 항목</div><div class="chip-grid">' + c.custom.map(function (s) { return childChip(s, f.symptoms); }).join('') + '</div>' : '') +
+        '</div>';
+    }
+
+    var entries = childEntries(Date.now() - 48 * 3600 * 1000).slice(0, 8);
+    var listHtml = entries.length
+      ? entries.map(function (e) {
+          var d = new Date(e.ts);
+          return '<div class="list-row">' +
+            '<span class="lr-time"><span class="lr-date">' + fmtMD(d) + '</span>' + fmtHM(d) + '</span>' +
+            '<div class="lr-body"><div class="lr-title">' + esc(e.text) + '</div><div class="lr-sub">' + esc(e.tag === '체크' ? '증상·돌봄' : e.tag) + '</div></div>' +
+            '<button type="button" class="lr-del" data-action="delChildEntry" data-kind="' + e.kind + '" data-id="' + esc(e.id) + '" aria-label="이 기록 지우기">✕</button></div>';
+        }).join('')
+      : '<p class="empty-note">아직 기록이 없어요. 체온·해열제·증상을 남기면 여기에 시간순으로 쌓여요.</p>';
+
+    el.innerHTML =
+      '<section class="card graph-card">' +
+      '<div class="graph-head"><div><div class="graph-title">' + esc(name) + ' ' + titleLabel + '</div>' + maxInfo + '</div>' +
+      '<div class="graph-cur"><span class="temp-big' + (latest ? (latest.value >= 38.0 ? ' hot' : '') : ' none') + '">' + (latest ? latest.value.toFixed(1) + '°C' : '—') + '</span>' +
+      '<span class="temp-trend ' + tr.cls + '">' + tr.text + '</span></div></div>' +
+      graphHtml +
+      '<div class="temp-form">' +
+      '<button type="button" class="step-btn" data-action="tempMinus" aria-label="0.1도 내리기">−</button>' +
+      '<input class="temp-input" id="tempInput" data-model="childTemp" type="number" inputmode="decimal" step="0.1" min="34" max="43" value="' + esc(f.tempValue) + '" aria-label="체온 입력">' +
+      '<span class="temp-unit">℃</span>' +
+      '<button type="button" class="step-btn" data-action="tempPlus" aria-label="0.1도 올리기">+</button>' +
+      '<button type="button" class="temp-save" data-action="saveTemp">기록</button>' +
+      '<label class="temp-time"><span class="tt-label">시각</span> <input type="time" id="tempTime" data-model="childTempTime" value="' + esc(f.tempTime || nowHM()) + '"> <span class="tt-note">바꾸지 않으면 저장 시각</span></label>' +
+      '</div></section>' +
+      '<section class="card"><h2>해열제 마지막 먹인 시각</h2>' + medItemHtml('acetaminophen') + medItemHtml('nsaid') + '</section>' +
+      voiceCardHtml('child', { title: '말로 바로 남기기', placeholder: '“우리 아이 37.4도, 물 반 컵 마셨어”' }) +
+      '<section class="card"><div class="card-head"><h2>아이 증상 &amp; 돌봄 체크</h2>' +
+      '<button type="button" class="more-btn" data-action="toggleChildMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (18종)' : '+ 더보기 (18종)') + '</button></div>' +
+      '<div class="chip-grid">' + primaryHtml + '</div>' + moreHtml +
+      '<p class="hint">누르면 배앓이·눈곱·소변 적음·잠투정까지 펼쳐져요. 초록 칩은 돌봄 기록이에요.</p></section>' +
+      '<section class="card"><label class="field-label" for="childNote">메모 <span class="f-hint">(선택)</span></label>' +
+      '<textarea class="textarea" id="childNote" data-model="childNote" maxlength="300" placeholder="예) 물 반 컵 마시고 잠들었어요">' + esc(f.note) + '</textarea></section>' +
+      '<button type="button" class="save-btn" data-action="saveChildCheck">오늘 증상·돌봄 기록 저장</button>' +
+      '<section class="list-card"><h2>최근 기록</h2>' + listHtml + '</section>';
+  }
+
+  /* ───────────── 타임라인 · 요약표 ───────────── */
+
+  function childEntries(fromTs) {
+    var c = state.child;
+    var list = [];
+    c.temps.forEach(function (t) {
+      if (tsOf(t) < fromTs) return;
+      list.push({ kind: 'temp', id: t.id, ts: tsOf(t), tag: '체온', text: t.value.toFixed(1) + '°C' });
+    });
+    c.meds.forEach(function (m) {
+      if (tsOf(m) < fromTs) return;
+      var info = MED[m.ingredient] || { full: m.ingredient };
+      list.push({ kind: 'med', id: m.id, ts: tsOf(m), tag: '해열제', text: info.full + ' 복용' + (m.note ? ' · ' + m.note : '') });
+    });
+    c.checks.forEach(function (k) {
+      if (tsOf(k) < fromTs) return;
+      var parts = [];
+      if (k.symptoms && k.symptoms.length) parts.push('증상 ' + k.symptoms.join(', '));
+      if (k.care && k.care.length) parts.push('돌봄 ' + k.care.join(', '));
+      if (k.note) parts.push(k.note);
+      list.push({ kind: 'check', id: k.id, ts: tsOf(k), tag: '체크', text: parts.join(' · ') || '증상·돌봄 체크' });
+    });
+    list.sort(function (a, b) { return b.ts - a.ts; });
+    return list;
+  }
+
+  function adultEntries(fromTs) {
+    var list = [];
+    state.adult.records.forEach(function (r) {
+      if (tsOf(r) < fromTs) return;
+      if (r.type === 'state') {
+        var parts = [];
+        if (r.sleep) parts.push('수면 ' + labelOf(ADULT_SLEEP, r.sleep));
+        if (r.cond) parts.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
+        if (r.symptoms && r.symptoms.length) parts.push('증상 ' + r.symptoms.join(', '));
+        if (r.note) parts.push(r.note);
+        list.push({ kind: 'record', id: r.id, ts: tsOf(r), tag: '기록', text: parts.join(' · ') || '오늘 상태 기록' });
+      } else {
+        var mt = r.medTime ? new Date(r.medTime) : new Date(r.ts);
+        var p2 = ['약 ' + (r.medName || '이름 미입력') + ' (' + fmtHM(mt) + ' 복용)'];
+        if (r.cond) p2.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
+        if (r.symptoms && r.symptoms.length) p2.push('증상 ' + r.symptoms.join(', '));
+        if (r.note) p2.push(r.note);
+        list.push({ kind: 'record', id: r.id, ts: tsOf(r), tag: '약 경과', text: p2.join(' · ') });
+      }
+    });
+    list.sort(function (a, b) { return b.ts - a.ts; });
+    return list;
+  }
+
+  function noneHtml() { return '<span class="t-none">기록 없음</span>'; }
+  function tile(label, html, cls) { return { label: label, html: html, cls: cls || '' }; }
+
+  function buildSummary(scope) {
+    var now = Date.now();
+    var from = now - 48 * 3600 * 1000;
+    var out = { scope: scope, title: '', badge: '', sub: '', infoMain: '', visit: '', tiles: [], entries: [] };
+
+    if (scope === 'child') {
+      var p = state.child.profile;
+      var w = String(p.weight == null ? '' : p.weight).trim();
+      var a = String(p.age == null ? '' : p.age).trim();
+      out.title = childName() + ' 하루안부 요약표';
+      out.badge = '아동 · ' + childLabel();
+      out.sub = '최근 48시간 · 보호자 직접 기록';
+      out.infoMain = '기본 정보 · 체중 ' + (w ? esc(w) + 'kg' : '미입력') + ' · 나이 ' + (a ? esc(a) + '세' : '미입력') + ' · 약물 알레르기 ' + esc((p.allergy || '').trim() || '없음');
+
+      var temps = state.child.temps.filter(function (t) { return tsOf(t) >= from; });
+      var meds = state.child.meds.filter(function (m) { return tsOf(m) >= from; });
+      var checks = state.child.checks.filter(function (k) { return tsOf(k) >= from; });
+      out.visit = meds.length ? '진료 후 약 경과 기록 포함' : '진료 전 방문 (오늘 기록 기준)';
+
+      var maxT = null;
+      temps.forEach(function (t) {
+        if (!maxT || t.value > maxT.value || (t.value === maxT.value && tsOf(t) > tsOf(maxT))) maxT = t;
+      });
+      var tileMax = maxT
+        ? tile('최고 체온', maxT.value.toFixed(1) + '°C<span class="t-sub">' + fmtHM(new Date(tsOf(maxT))) + ' 기록</span>', maxT.value >= 38.0 ? 'hot' : '')
+        : tile('최고 체온', noneHtml(), '');
+
+      var acet = meds.filter(function (m) { return m.ingredient === 'acetaminophen'; }).sort(byTsAsc);
+      var ns = meds.filter(function (m) { return m.ingredient === 'nsaid'; }).sort(byTsAsc);
+      var medLines = [];
+      if (acet.length) medLines.push(esc(MED.acetaminophen.short) + ' ' + acet.length + '회 (' + fmtHM(new Date(tsOf(acet[acet.length - 1]))) + ')');
+      if (ns.length) medLines.push(esc(MED.nsaid.short) + ' ' + ns.length + '회 (' + fmtHM(new Date(tsOf(ns[ns.length - 1]))) + ')');
+      var tileMed = medLines.length
+        ? tile('해열제 투여', medLines.map(function (x, i) { return i === 0 ? x : '<span class="t-sub">' + x + '</span>'; }).join(''), 'small')
+        : tile('해열제 투여', noneHtml(), '');
+
+      var wf = [];
+      checks.slice().sort(byTsAsc).forEach(function (k) {
+        (k.care || []).forEach(function (c2) {
+          if ((c2 === '물 잘 마심' || c2 === '식사 소량') && wf.indexOf(c2) === -1) wf.push(c2);
+        });
+      });
+      var tileWF = tile('수분·식사', wf.length ? esc(wf.join(' · ')) : noneHtml(), wf.length ? 'small' : '');
+
+      var syms = [];
+      checks.forEach(function (k) {
+        (k.symptoms || []).forEach(function (s) { if (syms.indexOf(s) === -1) syms.push(s); });
+      });
+      var tileSym = tile('동반 증상', syms.length ? esc(syms.join(' · ')) : noneHtml(), syms.length ? 'small' : '');
+
+      out.tiles = [tileMax, tileMed, tileWF, tileSym];
+      out.entries = childEntries(from).map(function (e) { e.timeLabel = fmtMDHM(e.ts); return e; });
+      return out;
+    }
+
+    // adult
+    out.title = '하루안부 요약표';
+    out.badge = '성인 · 본인';
+    out.sub = '최근 48시간 · 본인 직접 기록';
+    var mem = state.adult.memo;
+    out.infoMain = '기본 정보 · 복용약: ' + esc((mem.meds || '').trim() || '없음') + ' · 약물 알레르기: ' + esc((mem.allergy || '').trim() || '없음');
+    var recs = state.adult.records.filter(function (r) { return tsOf(r) >= from; });
+    var hasPost = recs.some(function (r) { return r.type === 'med'; });
+    out.visit = hasPost ? '진료 후 약 경과 기록 포함' : '진료 전 방문 (오늘 기록 기준)';
+    var states = recs.filter(function (r) { return r.type === 'state'; }).sort(byTsAsc);
+    var sleepRecs = states.filter(function (r) { return !!r.sleep; });
+    var lastSleep = sleepRecs[sleepRecs.length - 1] || null;
+    var condRecs = recs.filter(function (r) { return !!r.cond; }).sort(byTsAsc);
+    var lastCond = condRecs[condRecs.length - 1] || null;
+    var symsA = [];
+    recs.slice().sort(byTsAsc).forEach(function (r) {
+      (r.symptoms || []).forEach(function (s) { if (symsA.indexOf(s) === -1) symsA.push(s); });
+    });
+    out.tiles = [
+      tile('어젯밤 수면', lastSleep ? esc(labelOf(ADULT_SLEEP, lastSleep.sleep)) : noneHtml(), 'small'),
+      tile('오늘 컨디션', lastCond ? esc(labelOf(ADULT_COND, lastCond.cond)) : noneHtml(), 'small'),
+      tile('최근 증상', symsA.length ? esc(symsA.join(' · ')) : noneHtml(), symsA.length ? 'small' : ''),
+      tile('복용약', esc((mem.meds || '').trim() || '없음'), 'small')
+    ];
+    out.entries = adultEntries(from).map(function (e) { e.timeLabel = fmtMDHM(e.ts); return e; });
+    return out;
+  }
+
+  function renderSummary() {
+    var el = $('#viewSummary');
+    var data = buildSummary(state.summaryScope);
+    var total = data.entries.length;
+    var hasMore = total > SUMMARY_ENTRY_LIMIT;
+    var expanded = !!state.summaryExpanded && hasMore;
+    var shown = expanded ? data.entries : data.entries.slice(0, SUMMARY_ENTRY_LIMIT);
+    var hiddenCount = total - SUMMARY_ENTRY_LIMIT;
+    var countNote = total ? (expanded ? '전체 ' + total + '건' : (hasMore ? '최근 ' + SUMMARY_ENTRY_LIMIT + '건 / 전체 ' + total + '건' : '')) : '';
+    el.innerHTML =
+      '<div class="sum-top">' +
+      '<div class="sum-topline"><span class="sum-kicker">진료실에서 보여드리는 화면</span></div>' +
+      '<div class="sum-title-row"><h1 class="sum-title">' + esc(data.title) + '</h1><span class="sum-badge">' + esc(data.badge) + '</span></div>' +
+      '<p class="sum-sub">' + esc(data.sub) + '</p>' +
+      '</div>' +
+      '<div class="sum-body" id="summarySheet">' +
+      '<div class="sum-card"><div class="sum-info-line">' + data.infoMain + '</div>' +
+      '<div class="sum-info-line"><span class="si-label">진료 구분</span><span>' + esc(data.visit) + '</span></div></div>' +
+      '<div class="tile-grid">' +
+      data.tiles.map(function (t) {
+        return '<div class="tile ' + t.cls + '"><div class="t-label">' + esc(t.label) + '</div><div class="t-val">' + t.html + '</div></div>';
+      }).join('') +
+      '</div>' +
+      '<div class="timeline' + (expanded ? ' expanded' : '') + '"><div class="timeline-head"><span>시간순 상세 메모 (최신순)</span>' +
+      (countNote ? '<span class="tl-count">' + esc(countNote) + '</span>' : '') + '</div>' +
+      (total
+        ? shown.map(function (e) {
+            return '<div class="tl-row"><span class="tl-time">' + esc(e.timeLabel) + '</span>' +
+              '<span class="tl-text"><span class="tl-tag ' + e.kind + '">' + esc(e.tag) + '</span>' + esc(e.text) + '</span>' +
+              '<button type="button" class="tl-del" data-action="sumDelete" data-kind="' + e.kind + '" data-id="' + esc(e.id) + '" aria-label="이 기록 지우기">✕</button></div>';
+          }).join('') +
+          (hasMore
+            ? '<button type="button" class="tl-toggle" data-action="toggleSummaryAll" aria-expanded="' + expanded + '">' +
+              (expanded ? '접기' : '이전 기록 ' + hiddenCount + '건 더보기') +
+              '<span class="tl-caret" aria-hidden="true">' + (expanded ? '▲' : '▼') + '</span></button>'
+            : '')
+        : '<p class="sum-empty">최근 48시간 동안 기록이 없어요.<br>기록을 남기면 시간순으로 여기에 정리돼요.</p>') +
+      '</div>' +
+      '<p class="sum-disclaimer">* 이 화면은 환자·보호자가 사실만 기록한 메모이며, 의학적 판단·진단·해석을 포함하지 않습니다.</p>' +
+      '</div>' +
+      '<div class="sum-actions">' +
+      '<button type="button" class="btn-ghost" data-action="closeSummary">돌아가기</button>' +
+      '<button type="button" class="btn-main" data-action="sumCopy">텍스트 복사</button>' +
+      '</div>';
+  }
+
+  function buildSummaryText(scope) {
+    var d = buildSummary(scope);
+    var lines = [];
+    lines.push('[' + d.title + ']');
+    lines.push(d.sub);
+    lines.push('');
+    lines.push('■ ' + d.infoMain);
+    lines.push('■ 진료 구분: ' + d.visit);
+    d.tiles.forEach(function (t) { lines.push('■ ' + t.label + ': ' + htmlToText(t.html)); });
+    lines.push('');
+    lines.push('[시간순 상세 메모 (최신순)]');
+    if (d.entries.length) {
+      d.entries.forEach(function (e) { lines.push('- ' + e.timeLabel + ' [' + e.tag + '] ' + e.text); });
+    } else {
+      lines.push('(최근 48시간 기록 없음)');
+    }
+    lines.push('');
+    lines.push('* 이 화면은 환자·보호자가 사실만 기록한 메모이며, 의학적 판단·진단·해석을 포함하지 않습니다.');
+    return lines.join('\n');
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ───────────── 렌더: 하단 버튼 ───────────── */
+
+  function renderBottom() {
+    var el = $('#bottomBar');
+    if (state.view === 'summary') { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    if (state.view === 'adult') {
+      el.innerHTML = '<button type="button" class="cta" data-action="openSummary" data-scope="adult">의사 선생님께 보여줄 1장 열기</button>';
+    } else {
+      el.innerHTML = '<button type="button" class="cta" data-action="openSummary" data-scope="child">소아과 선생님께 1장 보여주기</button>';
+    }
+  }
+
+  /* ───────────── 렌더: 모달 ───────────── */
+
+  function sheetHtml(title, body, foot) {
+    return '<div class="modal-root"><div class="modal-backdrop" data-action="modalClose"></div>' +
+      '<div class="modal-sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+      '<div class="modal-grip" aria-hidden="true"></div>' +
+      '<div class="modal-head"><h2>' + esc(title) + '</h2><button type="button" class="modal-x" data-action="modalClose" aria-label="닫기">✕</button></div>' +
+      '<div class="modal-body">' + body + '</div>' +
+      (foot ? '<div class="modal-foot">' + foot + '</div>' : '') +
+      '</div></div>';
+  }
+
+  function onboardingHtml() {
+    var i = state.onb.index;
+    var s = ONB_SLIDES[i];
+    return '<div class="onb-root"><div class="onb-backdrop"></div>' +
+      '<div class="onb-sheet" data-slide="' + (i + 1) + '" role="dialog" aria-modal="true" aria-label="하루안부 안내 ' + (i + 1) + '/3">' +
+      '<div class="onb-top"><span class="onb-brand">하루안부</span><button type="button" class="onb-skip" data-action="onbSkip">건너뛰기</button></div>' +
+      '<div class="onb-body">' +
+      '<div class="onb-num" aria-hidden="true"><span>' + ('0' + (i + 1)) + '</span></div>' +
+      '<span class="onb-badge">' + s.badge + '</span>' +
+      '<h2 class="onb-h">' + s.title + '</h2>' +
+      '<div class="onb-cards">' +
+      s.cards.map(function (c) {
+        return '<div class="onb-card"><div class="onb-card-t"><i></i><span>' + c.t + '</span></div><p>' + c.d + '</p></div>';
+      }).join('') +
+      '</div></div>' +
+      '<div class="onb-foot">' +
+      '<div class="onb-dots" aria-hidden="true">' + [0, 1, 2].map(function (n) { return '<span class="' + (n === i ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
+      '<label class="onb-check"><input type="checkbox" id="onbDontShow"' + (state.onb.checked ? ' checked' : '') + '><span class="box"></span><span>다음부터 다시 보지 않기</span></label>' +
+      '<button type="button" class="onb-next" data-action="onbNext">' + s.btn + '</button>' +
+      '</div></div></div>';
+  }
+
+  function detectEnv() {
+    var ua = navigator.userAgent || '';
+    var standalone = false;
+    try { standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) { standalone = false; }
+    var inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|BAND/i.test(ua);
+    var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/i.test(ua);
+    var isEdge = /Edg\//.test(ua);
+    var isChrome = /Chrome\//.test(ua) && !isEdge && !/OPR\/|SamsungBrowser|Whale|Daum/i.test(ua);
+    var isSafari = /Safari\//.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|OPiOS|Whale|Daum/i.test(ua);
+    return { ua: ua, standalone: standalone, inApp: inApp, isIOS: isIOS, isAndroid: isAndroid, isEdge: isEdge, isChrome: isChrome, isSafari: isSafari };
+  }
+
+  /* ───────────── 인앱 브라우저 자동 안내 배너 ───────────── */
+  /* 카톡·인스타·네이버·라인·밴드·다음 같은 인앱 브라우저에서만 보인다.
+   * 인앱에서는 음성 입력과 홈 화면 설치가 막히므로 크롬·사파리로 열도록 안내한다. */
+
+  function inappDismissed() {
+    try { return sessionStorage.getItem(INAPP_DISMISS_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  // 현재 주소를 안드로이드 크롬 패키지(com.android.chrome)로 넘기는 intent 링크.
+  // 크롬이 없거나 막혔을 때를 대비해 browser_fallback_url에 현재 주소도 함께 넣는다.
+  function buildChromeIntentUrl() {
+    var href = location.href.split('#')[0];
+    try {
+      var u = new URL(href);
+      var scheme = u.protocol.replace(':', '');
+      if (!scheme || !u.host) return '';
+      return 'intent://' + u.host + u.pathname + u.search +
+        '#Intent;scheme=' + scheme + ';package=com.android.chrome;S.browser_fallback_url=' +
+        encodeURIComponent(href) + ';end';
+    } catch (e) { return ''; }
+  }
+
+  function inappBannerHtml(env) {
+    var closeBtn = '<button type="button" class="inapp-x" data-action="inappClose" aria-label="인앱 브라우저 안내 닫기"><span aria-hidden="true">✕</span></button>';
+    var copyBtn = '<button type="button" class="inapp-btn" data-action="copyUrl">주소 복사</button>';
+    if (env.isIOS) {
+      return closeBtn +
+        '<p class="inapp-msg"><span class="inapp-tag">인앱 브라우저</span>인앱에서는 음성 입력·홈 화면 설치가 제한돼요. <b>Safari로 열면</b> 바로 쓸 수 있어요</p>' +
+        '<div class="inapp-actions">' +
+        '<span class="inapp-how">오른쪽 위(또는 아래) ··· 메뉴 → Safari로 열기</span>' +
+        copyBtn +
+        '</div>';
+    }
+    var intent = buildChromeIntentUrl();
+    var openBtn = intent
+      ? '<a class="inapp-btn inapp-primary" id="inappOpenChrome" href="' + esc(intent) + '" data-action="inappOpenChrome">크롬으로 열기</a>'
+      : '';
+    return closeBtn +
+      '<p class="inapp-msg"><span class="inapp-tag">인앱 브라우저</span>인앱에서는 음성 입력·홈 화면 설치가 제한돼요. <b>크롬으로 열면</b> 바로 쓸 수 있어요</p>' +
+      '<div class="inapp-actions">' +
+      openBtn + copyBtn +
+      '</div>';
+  }
+
+  function renderInappBanner() {
+    var el = $('#inappBanner');
+    if (!el) return;
+    var env = detectEnv();
+    if (!env.inApp || inappDismissed()) {
+      el.hidden = true;
+      el.innerHTML = '';
+      el.dataset.built = '';
+      return;
+    }
+    if (el.dataset.built !== '1') {
+      el.innerHTML = inappBannerHtml(env);
+      el.dataset.built = '1';
+    }
+    // 의사에게 보여 주는 1장 요약표에서는 배너를 숨겨 화면이 밀리지 않게 한다.
+    el.hidden = state.view === 'summary';
+  }
+
+  function closeInappBanner() {
+    try { sessionStorage.setItem(INAPP_DISMISS_KEY, '1'); } catch (e) { /* ignore */ }
+    renderInappBanner();
+  }
+
+  var inappOpenTimer = null;
+  function onInappOpenChrome() {
+    if (inappOpenTimer) clearTimeout(inappOpenTimer);
+    // 크롬이 열리면 페이지가 곧바로 숨겨지고, 안 열리면 잠시 뒤 주소 복사를 안내한다.
+    inappOpenTimer = setTimeout(function () {
+      inappOpenTimer = null;
+      if (document.visibilityState === 'visible') {
+        toast('크롬이 열리지 않으면 [주소 복사]를 눌러 크롬 주소창에 붙여 넣어 주세요');
+      }
+    }, 1500);
+  }
+
+  function installModalHtml() {
+    var env = detectEnv();
+    var body = '', foot = '';
+    var copyBtn = '<button type="button" class="btn-soft" data-action="copyUrl">주소 복사</button>';
+    var okBtn = '<button type="button" class="btn-primary" data-action="modalClose">확인</button>';
+    if (env.standalone) {
+      body = '<p class="modal-desc">이미 앱처럼 열려 있어요. 홈 화면의 <b>하루안부</b> 아이콘으로 언제든 바로 켤 수 있어요.</p>';
+      foot = okBtn;
+    } else if (deferredPrompt) {
+      body = '<p class="modal-desc">아래 버튼을 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요. 한 번 설치하면 인터넷이 없어도 열려요.</p>';
+      foot = '<button type="button" class="btn-soft" data-action="modalClose">나중에</button><button type="button" class="btn-primary" data-action="doInstall">지금 앱처럼 설치하기</button>';
+    } else if (env.inApp) {
+      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 설치가 막혀 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 누르거나, 주소를 복사해 크롬·사파리 주소창에 붙여 여세요.</p>';
+      foot = copyBtn + okBtn;
+    } else if (env.isIOS && env.isSafari) {
+      body = '<p class="modal-desc">사파리 아래쪽 <b>[공유 ↑]</b> 버튼을 누르고 → <b>‘홈 화면에 추가’</b> → <b>‘추가’</b>를 누르면 끝나요.</p>';
+      foot = okBtn;
+    } else if (env.isIOS) {
+      body = '<p class="modal-desc">아이폰에서는 <b>사파리</b>로 열어야 홈 화면에 추가할 수 있어요. 주소를 복사해 사파리 주소창에 붙여 여세요.</p>';
+      foot = copyBtn + okBtn;
+    } else if (env.isAndroid && env.isChrome) {
+      body = '<p class="modal-desc">크롬 오른쪽 위 <b>메뉴(점 3개)</b> → <b>‘홈 화면에 추가’</b> 또는 <b>‘앱 설치’</b>를 누르면 홈 화면에 아이콘이 생겨요.</p>';
+      foot = okBtn;
+    } else if (env.isAndroid) {
+      body = '<p class="modal-desc">안드로이드는 <b>크롬</b>에서 열면 홈 화면에 설치할 수 있어요. 주소를 복사해 크롬 주소창에 붙여 여세요.</p>';
+      foot = copyBtn + okBtn;
+    } else if (env.isChrome || env.isEdge) {
+      body = '<p class="modal-desc">주소창 오른쪽의 <b>설치 아이콘</b>(또는 브라우저 메뉴 → <b>‘앱 설치’</b>)을 누르면 내 컴퓨터에도 앱처럼 설치돼요.</p>';
+      foot = okBtn;
+    } else {
+      body = '<p class="modal-desc">이 브라우저는 홈 화면 설치를 지원하지 않아요. 안드로이드는 <b>크롬</b>, 아이폰은 <b>사파리</b>에서 열어 주세요.</p>';
+      foot = copyBtn + okBtn;
+    }
+    return sheetHtml('앱처럼 설치하기', body, foot);
+  }
+
+  function localInfoModalHtml() {
+    return sheetHtml('기록은 이 폰에만 있어요',
+      '<div class="info-list">' +
+      '<div class="info-item"><span class="info-ic">1</span><div class="info-tx"><b>회원가입 · 서버 저장 없음</b><span>이름·전화번호 없이 바로 쓸 수 있고, 기록은 외부 서버로 보내지 않아요.</span></div></div>' +
+      '<div class="info-item"><span class="info-ic">2</span><div class="info-tx"><b>성인 · 아동 따로 저장</b><span>본인 기록과 아이 기록이 섞이지 않게 이 기기 안에서 따로 보관해요.</span></div></div>' +
+      '<div class="info-item"><span class="info-ic">3</span><div class="info-tx"><b>인터넷 없이도 열려요</b><span>홈 화면에 설치하면 비행기 모드에서도 기록할 수 있어요.</span></div></div>' +
+      '<div class="info-item"><span class="info-ic">4</span><div class="info-tx"><b>브라우저 데이터를 지우면 사라져요</b><span>중요한 기록은 요약표의 [텍스트 복사]로 남겨 두세요. 사진·음성 파일은 저장하지 않아요.</span></div></div>' +
+      '<div class="info-item"><span class="info-ic">5</span><div class="info-tx"><b>음성 입력은 브라우저 기능을 빌려 써요</b><span>말한 내용은 글로 바꿔 칸에 넣을 뿐, 앱이 음성을 저장하거나 보내지는 않아요. 브라우저에 따라 음성 인식 처리가 제조사 서버를 거칠 수 있어요.</span></div></div>' +
+      '</div>' +
+      '<a class="privacy-link" href="privacy.html">개인정보 처리방침 전문 보기 →</a>' +
+      '<p class="modal-note">이 앱은 의학적 진단·해석을 하지 않아요. 응급 상황이면 119 또는 가까운 응급실을 이용해 주세요.</p>',
+      '<button type="button" class="btn-soft" data-action="clearAll">기록 전체 지우기</button><button type="button" class="btn-primary" data-action="modalClose">확인</button>');
+  }
+
+  function memoModalHtml() {
+    var d = state.modal.draft;
+    return sheetHtml('고정 메모 편집',
+      '<p class="modal-desc">상대에게 늘 말하게 되는 내용을 적어 두면 화면 위에 계속 보여요. 요약표의 기본 정보에도 들어가요.</p>' +
+      '<div class="field"><label for="memoMeds">복용 중인 약 <span class="f-hint">(선택)</span></label>' +
+      '<input class="text-input" id="memoMeds" data-model="memoMeds" type="text" maxlength="40" placeholder="예) 수면·불안 처방약" value="' + esc(d.meds) + '"></div>' +
+      '<div class="field"><label for="memoAllergy">알레르기 <span class="f-hint">(선택)</span></label>' +
+      '<input class="text-input" id="memoAllergy" data-model="memoAllergy" type="text" maxlength="40" placeholder="예) 페니실린" value="' + esc(d.allergy) + '"></div>',
+      '<button type="button" class="btn-soft" data-action="modalClose">취소</button><button type="button" class="btn-primary" data-action="saveMemo">저장</button>');
+  }
+
+  function childInfoModalHtml() {
+    var d = state.modal.draft;
+    return sheetHtml('아이 정보',
+      '<p class="modal-desc">요약표 위쪽 기본 정보로 쓰여요. 입력한 내용은 이 폰에만 저장됩니다.</p>' +
+      '<div class="field"><label for="ciName">아이 이름 (또는 애칭)</label>' +
+      '<input class="text-input" id="ciName" data-model="ciName" type="text" maxlength="12" placeholder="우리 아이" value="' + esc(d.name) + '"></div>' +
+      '<div class="field-row">' +
+      '<div class="field"><label for="ciAge">나이</label><div class="field-unit"><input class="text-input" id="ciAge" data-model="ciAge" type="number" inputmode="numeric" min="0" max="18" step="1" placeholder="예) 9" value="' + esc(d.age) + '"><span class="unit">세</span></div></div>' +
+      '<div class="field"><label for="ciWeight">체중</label><div class="field-unit"><input class="text-input" id="ciWeight" data-model="ciWeight" type="number" inputmode="decimal" min="0" max="150" step="0.1" placeholder="예) 29" value="' + esc(d.weight) + '"><span class="unit">kg</span></div></div>' +
+      '</div>' +
+      '<div class="field"><label for="ciAllergy">알레르기 <span class="f-hint">(없으면 비워 두세요)</span></label>' +
+      '<input class="text-input" id="ciAllergy" data-model="ciAllergy" type="text" maxlength="40" placeholder="예) 없음" value="' + esc(d.allergy) + '"></div>',
+      '<button type="button" class="btn-soft" data-action="modalClose">취소</button><button type="button" class="btn-primary child" data-action="saveChildInfo">저장</button>');
+  }
+
+  function customModalHtml() {
+    var isChild = state.modal.scope === 'child';
+    return sheetHtml(isChild ? '증상·돌봄 직접 입력' : '증상 직접 입력',
+      '<p class="modal-desc">' + (isChild ? '목록에 없는 증상이나 돌봄 내용을 짧게 적어 주세요.' : '목록에 없는 증상을 짧게 적어 주세요.') + ' 적은 항목은 이 폰에만 저장돼요.</p>' +
+      '<div class="field"><label for="customInput">내용</label>' +
+      '<input class="text-input" id="customInput" data-model="customInput" type="text" maxlength="14" placeholder="' + (isChild ? '예) 다리에 멍이 들었어요' : '예) 다리 저림') + '" value="' + esc(state.modal.draft) + '"></div>',
+      '<button type="button" class="btn-soft" data-action="modalClose">취소</button><button type="button" class="btn-primary' + (isChild ? ' child' : '') + '" data-action="saveCustom">추가</button>');
+  }
+
+  function medLogModalHtml() {
+    var m = state.modal;
+    var info = MED[m.ing] || MED.acetaminophen;
+    var list = state.child.meds.filter(function (x) { return x.ingredient === m.ing; })
+      .sort(function (a, b) { return tsOf(b) - tsOf(a); }).slice(0, 5);
+    var hist = list.length
+      ? '<div class="med-hist"><h3>최근 기록</h3>' + list.map(function (x) {
+          return '<div class="mh-row"><span class="mh-text">' + fmtMDHM(tsOf(x)) + ' · ' + esc(x.note || '메모 없음') + '</span>' +
+            '<button type="button" class="mh-del" data-action="medHistDel" data-id="' + esc(x.id) + '">삭제</button></div>';
+        }).join('') + '</div>'
+      : '<div class="med-hist"><h3>최근 기록</h3><p class="modal-note">이 성분의 기록이 아직 없어요.</p></div>';
+    return sheetHtml(info.name + ' 기록',
+      '<p class="modal-desc"><b>' + esc(info.full) + '</b> 해열제를 언제 먹였는지 사실만 적어 두면 요약표에 남아요. 복용량·추가 복용 안내는 하지 않아요.</p>' +
+      '<div class="field-row">' +
+      '<div class="field"><label for="medLogTime">먹인 시각</label><input class="text-input" id="medLogTime" data-model="medLogTime" type="time" value="' + esc(m.time || nowHM()) + '"></div>' +
+      '<div class="field" style="flex:1.4"><label for="medLogNote">메모 <span class="f-hint">(선택)</span></label><input class="text-input" id="medLogNote" data-model="medLogNote" type="text" maxlength="20" placeholder="예) 시럽 5ml" value="' + esc(m.note || '') + '"></div>' +
+      '</div>' + hist,
+      '<button type="button" class="btn-soft" data-action="modalClose">취소</button><button type="button" class="btn-primary child" data-action="saveMedLog">기록 저장</button>');
+  }
+
+  function confirmModalHtml() {
+    var m = state.modal;
+    return sheetHtml(m.title || '확인',
+      '<p class="modal-desc">' + esc(m.message || '') + '</p>',
+      '<button type="button" class="btn-soft" data-action="modalClose">취소</button>' +
+      '<button type="button" class="' + (m.danger ? 'btn-danger' : 'btn-primary') + '" data-action="confirmOk">' + esc(m.confirmLabel || '확인') + '</button>');
+  }
+
+  function renderModal() {
+    var root = $('#modalRoot');
+    var m = state.modal;
+    document.documentElement.classList.toggle('modal-open', !!m);
+    if (!m) { root.innerHTML = ''; return; }
+    var html = '';
+    if (m.type === 'onboarding') html = onboardingHtml();
+    else if (m.type === 'install') html = installModalHtml();
+    else if (m.type === 'localInfo') html = localInfoModalHtml();
+    else if (m.type === 'memo') html = memoModalHtml();
+    else if (m.type === 'childInfo') html = childInfoModalHtml();
+    else if (m.type === 'custom') html = customModalHtml();
+    else if (m.type === 'medLog') html = medLogModalHtml();
+    else if (m.type === 'confirm') html = confirmModalHtml();
+    root.innerHTML = html;
+  }
+
+  /* ───────────── 전체 렌더 ───────────── */
+
+  function render() {
+    var phone = $('#phone');
+    phone.dataset.theme = state.view === 'summary' ? 'summary' : state.view;
+    phone.classList.toggle('is-summary', state.view === 'summary');
+    renderHeader();
+    renderInappBanner();
+    var va = $('#viewAdult'), vc = $('#viewChild'), vs = $('#viewSummary');
+    va.hidden = state.view !== 'adult';
+    vc.hidden = state.view !== 'child';
+    vs.hidden = state.view !== 'summary';
+    if (state.view === 'adult') renderAdult();
+    else if (state.view === 'child') renderChild();
+    else renderSummary();
+    renderBottom();
+    renderModal();
+  }
+
+  /* ───────────── 동작: 화면 전환 ───────────── */
+
+  function resetScroll() {
+    var main = $('#appMain');
+    if (main) main.scrollTop = 0;
+    try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+  }
+
+  function setView(view) {
+    state.view = view;
+    state.ui.view = view;
+    saveUi();
+    document.title = APP_TITLE;
+    render();
+    resetScroll();
+  }
+
+  function openSummary(scope) {
+    state.summaryFrom = state.view;
+    state.summaryScope = scope === 'child' ? 'child' : 'adult';
+    state.summaryExpanded = false;
+    state.view = 'summary';
+    render();
+    var d = buildSummary(state.summaryScope);
+    document.title = d.title + ' — 하루안부';
+    resetScroll();
+  }
+
+  function closeSummary() {
+    state.view = state.summaryFrom === 'child' ? 'child' : 'adult';
+    document.title = APP_TITLE;
+    render();
+    resetScroll();
+  }
+
+  function closeModal() {
+    state.modal = null;
+    render();
+  }
+
+  function confirmOk() {
+    var m = state.modal;
+    if (!m || m.type !== 'confirm') return;
+    var fn = m.onOk;
+    state.modal = null;
+    if (typeof fn === 'function') fn();
+    else render();
+  }
+
+  /* ───────────── 동작: 온보딩 ───────────── */
+
+  function openOnboarding() {
+    state.onb = { index: 0, checked: !!state.ui.onboardingDone };
+    state.modal = { type: 'onboarding' };
+    render();
+  }
+  function onbNext() {
+    if (state.onb.index < ONB_SLIDES.length - 1) {
+      state.onb.index += 1;
+      renderModal();
+      var b = $('.onb-body');
+      if (b) b.scrollTop = 0;
+      return;
+    }
+    finishOnboarding();
+  }
+  function finishOnboarding() {
+    state.ui.onboardingDone = !!state.onb.checked;
+    saveUi();
+    state.modal = null;
+    render();
+  }
+
+  /* ───────────── 동작: 저장 ───────────── */
+
+  function saveMemo() {
+    var m = state.modal;
+    if (!m || m.type !== 'memo') return;
+    state.adult.memo.meds = String(m.draft.meds || '').trim() || '없음';
+    state.adult.memo.allergy = String(m.draft.allergy || '').trim() || '없음';
+    saveAdult();
+    state.modal = null;
+    render();
+    toast('고정 메모를 저장했어요');
+  }
+
+  function saveChildInfo() {
+    var m = state.modal;
+    if (!m || m.type !== 'childInfo') return;
+    var d = m.draft;
+    var name = String(d.name || '').trim().slice(0, 12) || '우리 아이';
+    var age = String(d.age == null ? '' : d.age).trim();
+    if (age !== '') {
+      var an = parseFloat(age);
+      age = (!isNaN(an) && an >= 0 && an <= 18) ? String(Math.round(an)) : '';
+    }
+    var wt = String(d.weight == null ? '' : d.weight).trim();
+    if (wt !== '') {
+      var wn = parseFloat(wt);
+      wt = (!isNaN(wn) && wn >= 0 && wn <= 150) ? String(Math.round(wn * 10) / 10) : '';
+    }
+    var al = String(d.allergy || '').trim().slice(0, 40) || '없음';
+    state.child.profile = { name: name, age: age, weight: wt, allergy: al };
+    saveChild();
+    state.modal = null;
+    render();
+    toast('아이 정보를 저장했어요');
+  }
+
+  function saveCustom() {
+    var m = state.modal;
+    if (!m || m.type !== 'custom') return;
+    var text = String(m.draft || '').trim().replace(/\s+/g, ' ');
+    if (!text) { toast('내용을 적어 주세요'); return; }
+    text = text.slice(0, 14);
+    if (m.scope === 'child') {
+      if (CHILD_ALL.indexOf(text) === -1 && state.child.custom.indexOf(text) === -1) state.child.custom.push(text);
+      state.form.child.symptoms.add(text);
+      if (CHILD_PRIMARY.indexOf(text) === -1) state.ui.childMore = true;
+      saveChild();
+    } else {
+      if (ADULT_ALL.indexOf(text) === -1 && state.adult.custom.indexOf(text) === -1) state.adult.custom.push(text);
+      if (state.ui.adultTab === 'post') state.form.adultPost.symptoms.add(text);
+      else state.form.adultPre.symptoms.add(text);
+      state.ui.adultMore = true;
+      saveAdult();
+    }
+    saveUi();
+    state.modal = null;
+    render();
+    toast('‘' + text + '’ 항목을 추가했어요');
+  }
+
+  function saveAdultState() {
+    var f = state.form.adultPre;
+    var picked = Array.from(f.symptoms);
+    var note = String(f.note || '').trim();
+    if (!f.sleep && !f.cond && !picked.length && !note) { toast('수면·컨디션·증상 중 하나 이상을 골라 주세요'); return; }
+    state.adult.records.push({
+      id: uid(), type: 'state', ts: new Date().toISOString(),
+      sleep: f.sleep, cond: f.cond, symptoms: picked, note: note, medName: '', medTime: ''
+    });
+    saveAdult();
+    state.form.adultPre = { sleep: null, cond: null, symptoms: new Set(), note: '' };
+    if (state.voice && state.voice.scope === 'adult-pre') state.voice = null;
+    render();
+    toast('오늘 상태를 기록했어요');
+  }
+
+  function saveAdultPost() {
+    var f = state.form.adultPost;
+    var picked = Array.from(f.symptoms);
+    var note = String(f.note || '').trim();
+    var medName = String(f.medName || '').trim().slice(0, 30);
+    if (!medName && !f.cond && !picked.length && !note) { toast('복용한 약이나 몸 상태를 하나 이상 적어 주세요'); return; }
+    var taken = f.medTime ? resolveTimeInput(f.medTime) : new Date();
+    state.adult.records.push({
+      id: uid(), type: 'med', ts: new Date().toISOString(),
+      sleep: null, cond: f.cond, symptoms: picked, note: note, medName: medName, medTime: taken.toISOString()
+    });
+    saveAdult();
+    state.form.adultPost = { cond: null, symptoms: new Set(), note: '', medName: '', medTime: '' };
+    if (state.voice && state.voice.scope === 'adult-post') state.voice = null;
+    render();
+    toast('약 경과 기록을 저장했어요');
+  }
+
+  function saveChildCheck() {
+    var f = state.form.child;
+    var picked = Array.from(f.symptoms);
+    var note = String(f.note || '').trim();
+    if (!picked.length && !note) { toast('증상이나 돌봄 항목을 하나 이상 골라 주세요'); return; }
+    var symptoms = picked.filter(function (s) { return CHILD_CARE.indexOf(s) === -1; });
+    var care = picked.filter(function (s) { return CHILD_CARE.indexOf(s) !== -1; });
+    state.child.checks.push({ id: uid(), ts: new Date().toISOString(), symptoms: symptoms, care: care, note: note });
+    saveChild();
+    state.form.child.symptoms = new Set();
+    state.form.child.note = '';
+    if (state.voice && state.voice.scope === 'child') state.voice = null;
+    render();
+    toast('오늘 증상·돌봄을 기록했어요');
+  }
+
+  function stepTemp(delta) {
+    var f = state.form.child;
+    var cur = parseFloat(f.tempValue);
+    if (isNaN(cur)) cur = 37.0;
+    var next = Math.round((cur + delta) * 10) / 10;
+    next = Math.max(34.0, Math.min(43.0, next));
+    f.tempValue = next.toFixed(1);
+    var input = $('#tempInput');
+    if (input) input.value = f.tempValue;
+  }
+
+  function saveTempFromInput() {
+    var f = state.form.child;
+    var v = parseFloat(f.tempValue);
+    if (isNaN(v) || v < 34 || v > 43) { toast('체온을 34.0~43.0℃ 사이로 입력해 주세요'); return; }
+    v = Math.round(v * 10) / 10;
+    var ts = f.tempTime ? resolveTimeInput(f.tempTime) : new Date();
+    state.child.temps.push({ id: uid(), ts: ts.toISOString(), value: v });
+    saveChild();
+    state.form.child.tempTime = '';
+    state.form.child.tempValue = v.toFixed(1);
+    if (state.voice && state.voice.scope === 'child') state.voice = null;
+    render();
+    toast(v.toFixed(1) + '℃ 체온을 기록했어요');
+  }
+
+  function addMed(ing, ts, note) {
+    if (!MED[ing]) return;
+    state.child.meds.push({ id: uid(), ingredient: ing, ts: ts.toISOString(), note: note || '' });
+    saveChild();
+  }
+
+  function addMedNow(ing) {
+    var ts = new Date();
+    addMed(ing, ts, '');
+    render();
+    toast(MED[ing].name + '을 ' + hmOf(ts) + '에 먹인 것으로 기록했어요');
+  }
+
+  function openMedLog(ing) {
+    if (!MED[ing]) return;
+    state.modal = { type: 'medLog', ing: ing, time: nowHM(), note: '' };
+    render();
+  }
+
+  function saveMedLog() {
+    var m = state.modal;
+    if (!m || m.type !== 'medLog') return;
+    var ts = resolveTimeInput(m.time || nowHM());
+    var note = String(m.note || '').trim().slice(0, 20);
+    addMed(m.ing, ts, note);
+    state.modal = null;
+    render();
+    toast(MED[m.ing].name + '을 ' + hmOf(ts) + '에 먹인 것으로 기록했어요');
+  }
+
+  /* ───────────── 동작: 삭제 ───────────── */
+
+  function deleteAdultRecord(id) {
+    state.adult.records = state.adult.records.filter(function (r) { return r.id !== id; });
+    saveAdult();
+  }
+  function deleteChildEntry(kind, id) {
+    if (kind === 'temp') state.child.temps = state.child.temps.filter(function (x) { return x.id !== id; });
+    else if (kind === 'med') state.child.meds = state.child.meds.filter(function (x) { return x.id !== id; });
+    else if (kind === 'check') state.child.checks = state.child.checks.filter(function (x) { return x.id !== id; });
+    saveChild();
+  }
+
+  function askDeleteAdult(id) {
+    state.modal = {
+      type: 'confirm', title: '이 기록을 지울까요?', message: '지우면 되돌릴 수 없어요.', confirmLabel: '지우기', danger: true,
+      onOk: function () { deleteAdultRecord(id); render(); toast('기록을 지웠어요'); }
+    };
+    render();
+  }
+  function askDeleteChild(kind, id) {
+    state.modal = {
+      type: 'confirm', title: '이 기록을 지울까요?', message: '지우면 되돌릴 수 없어요.', confirmLabel: '지우기', danger: true,
+      onOk: function () { deleteChildEntry(kind, id); render(); toast('기록을 지웠어요'); }
+    };
+    render();
+  }
+  function askDeleteSummary(kind, id) {
+    state.modal = {
+      type: 'confirm', title: '이 기록을 지울까요?', message: '지우면 되돌릴 수 없어요.', confirmLabel: '지우기', danger: true,
+      onOk: function () {
+        if (state.summaryScope === 'child') deleteChildEntry(kind, id); else deleteAdultRecord(id);
+        render();
+        toast('기록을 지웠어요');
+      }
+    };
+    render();
+  }
+  function askDeleteMed(id) {
+    var ing = state.modal && state.modal.ing;
+    state.modal = {
+      type: 'confirm', title: '이 해열제 기록을 지울까요?', message: '지우면 되돌릴 수 없어요.', confirmLabel: '지우기', danger: true,
+      onOk: function () {
+        state.child.meds = state.child.meds.filter(function (x) { return x.id !== id; });
+        saveChild();
+        state.modal = { type: 'medLog', ing: ing, time: nowHM(), note: '' };
+        render();
+        toast('기록을 지웠어요');
+      }
+    };
+    render();
+  }
+  function askClearAll() {
+    state.modal = {
+      type: 'confirm', title: '모든 기록을 지울까요?',
+      message: '성인·아동 기록, 아이 정보, 고정 메모가 이 폰에서 모두 지워지고 되돌릴 수 없어요.',
+      confirmLabel: '모두 지우기', danger: true,
+      onOk: function () {
+        state.adult = defaultAdult();
+        state.child = defaultChild();
+        state.form = newForms();
+        state.voice = null;
+        saveAdult();
+        saveChild();
+        render();
+        toast('모든 기록을 지웠어요');
+      }
+    };
+    render();
+  }
+
+  /* ───────────── 동작: 음성 ───────────── */
+
+  function stopVoice(silent) {
+    try { if (recog) recog.stop(); } catch (e) { /* ignore */ }
+    if (state.voice && state.voice.status === 'listening') {
+      state.voice.status = 'idle';
+      state.voice.interim = '';
+    }
+    listeningScope = null;
+    if (!silent) render();
+  }
+
+  function applyVoiceText(scope, text) {
+    var raw = String(text || '').trim();
+    if (!raw) return;
+    var kind = scope === 'child' ? 'child' : 'adult';
+    var p = parseKoreanNote(raw, kind);
+    if (scope === 'adult-pre') {
+      var f = state.form.adultPre;
+      if (p.sleep) f.sleep = p.sleep;
+      if (p.cond) f.cond = p.cond;
+      p.symptoms.forEach(function (s) {
+        if (ADULT_ALL.indexOf(s) !== -1) {
+          f.symptoms.add(s);
+          if (ADULT_PRIMARY.indexOf(s) === -1) state.ui.adultMore = true;
+        }
+      });
+      f.note = appendNote(f.note, raw);
+    } else if (scope === 'adult-post') {
+      var fp = state.form.adultPost;
+      if (p.cond) fp.cond = p.cond;
+      p.symptoms.forEach(function (s) {
+        if (ADULT_ALL.indexOf(s) !== -1) {
+          fp.symptoms.add(s);
+          if (ADULT_PRIMARY.indexOf(s) === -1) state.ui.adultMore = true;
+        }
+      });
+      if (p.medLabels.length && !fp.medName) fp.medName = p.medLabels[0];
+      if (p.medTime) fp.medTime = p.medTime.hm;
+      fp.note = appendNote(fp.note, raw);
+    } else {
+      var fc = state.form.child;
+      if (p.temp != null) fc.tempValue = p.temp.toFixed(1);
+      p.symptoms.concat(p.care).forEach(function (s) {
+        if (CHILD_ALL.indexOf(s) !== -1) {
+          fc.symptoms.add(s);
+          if (CHILD_PRIMARY.indexOf(s) === -1) state.ui.childMore = true;
+        }
+      });
+      fc.note = appendNote(fc.note, raw);
+    }
+    saveUi();
+    var base = state.voice && state.voice.scope === scope ? state.voice : {};
+    state.voice = {
+      scope: scope, status: 'idle', interim: '', error: null,
+      result: p, resultText: raw,
+      kbOpen: false, kbText: ''
+    };
+    render();
+    toast('말한 내용을 칸에 채웠어요');
+  }
+
+  function startVoice(scope) {
+    if (!SpeechRec) {
+      state.voice = {
+        scope: scope, status: 'error', kbOpen: true, kbText: '',
+        error: '이 브라우저는 음성 입력을 지원하지 않아요. 아래 칸에 말하듯 적어 주세요. (안드로이드 크롬·아이폰 사파리에서 음성 입력이 돼요.)'
+      };
+      render();
+      return;
+    }
+    try {
+      if (recog) { try { recog.abort(); } catch (e0) { /* ignore */ } }
+      recog = new SpeechRec();
+      recog.lang = 'ko-KR';
+      recog.interimResults = true;
+      recog.continuous = false;
+      recog.maxAlternatives = 1;
+      var prev = state.voice && state.voice.scope === scope ? state.voice : {};
+      state.voice = {
+        scope: scope, status: 'listening', interim: '', error: null,
+        result: prev.result || null, kbOpen: !!prev.kbOpen, kbText: prev.kbText || ''
+      };
+      listeningScope = scope;
+      recog.onresult = function (ev) {
+        var interim = '', finalText = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          var res = ev.results[i];
+          if (res.isFinal) finalText += res[0].transcript;
+          else interim += res[0].transcript;
+        }
+        if (finalText) {
+          if (state.voice && state.voice.scope === scope) {
+            state.voice.status = 'idle';
+            state.voice.interim = '';
+          }
+          listeningScope = null;
+          applyVoiceText(scope, finalText);
+        } else if (state.voice && state.voice.scope === scope) {
+          state.voice.interim = interim;
+          var subEl = $('.voice-card .voice-sub');
+          if (subEl) subEl.textContent = '“' + interim + '”';
+        }
+      };
+      recog.onerror = function (ev) {
+        var code = ev && ev.error;
+        if (code === 'aborted') {
+          if (state.voice && state.voice.status === 'listening') { state.voice.status = 'idle'; state.voice.interim = ''; render(); }
+          return;
+        }
+        var msg = '음성 입력을 쓰지 못했어요. 아래 칩으로 직접 기록해 주세요.';
+        if (code === 'not-allowed' || code === 'service-not-allowed') msg = '마이크 권한이 꺼져 있어요. 주소창 옆 자물쇠(또는 사이트 설정)에서 마이크를 허용해 주세요.';
+        else if (code === 'no-speech') msg = '소리가 잘 안 들렸어요. 마이크를 다시 눌러 한 번 더 말해 주세요.';
+        else if (code === 'network') msg = '음성 인식에 인터넷 연결이 필요해요(브라우저 음성 인식 기능). 아래 칩으로 직접 기록하거나 “음성 대신 글로 남기기”를 써 주세요.';
+        else if (code === 'audio-capture') msg = '마이크를 찾지 못했어요. 마이크가 연결돼 있는지 확인해 주세요.';
+        if (state.voice && state.voice.scope === scope) {
+          state.voice.status = 'error';
+          state.voice.error = msg;
+          state.voice.interim = '';
+          render();
+        }
+      };
+      recog.onend = function () {
+        listeningScope = null;
+        if (state.voice && state.voice.scope === scope && state.voice.status === 'listening') {
+          state.voice.status = 'idle';
+          state.voice.interim = '';
+          render();
+        }
+      };
+      recog.start();
+      render();
+    } catch (e1) {
+      state.voice = {
+        scope: scope, status: 'error', kbOpen: true, kbText: '',
+        error: '음성 입력을 시작하지 못했어요. 아래 칸에 말하듯 적어 주세요.'
+      };
+      render();
+    }
+  }
+
+  function onVoiceTap(scope) {
+    if (state.voice && state.voice.status === 'listening') {
+      if (state.voice.scope === scope) { stopVoice(); return; }
+      stopVoice(true);
+    }
+    startVoice(scope);
+  }
+
+  function toggleVoiceKb(scope) {
+    if (state.voice && state.voice.scope === scope) {
+      state.voice.kbOpen = !state.voice.kbOpen;
+      if (state.voice.kbOpen && state.voice.status === 'listening') { stopVoice(true); }
+    } else {
+      state.voice = { scope: scope, status: 'idle', kbOpen: true, kbText: '', error: null, result: null };
+    }
+    render();
+    setTimeout(function () {
+      var el = $('#voiceKbInput');
+      if (el && state.voice && state.voice.kbOpen) { try { el.focus(); } catch (e) { /* ignore */ } }
+    }, 40);
+  }
+
+  function applyVoiceKb(scope) {
+    var v = state.voice;
+    var text = v && v.scope === scope ? String(v.kbText || '').trim() : '';
+    if (!text) { toast('말하듯 적어 주세요'); return; }
+    applyVoiceText(scope, text);
+  }
+
+  function onVoiceAct(kind, ing) {
+    var v = state.voice;
+    if (!v || !v.result || v.scope !== 'child') return;
+    if (kind === 'temp') { saveTempFromInput(); return; }
+    if (kind === 'med') {
+      var ts = v.result.medTime ? resolveMedTime(v.result.medTime) : new Date();
+      addMed(ing, ts, '');
+      state.voice = null;
+      render();
+      toast(MED[ing].name + '을 ' + hmOf(ts) + '에 먹인 것으로 기록했어요');
+      return;
+    }
+    if (kind === 'check') { saveChildCheck(); }
+  }
+
+  /* ───────────── 동작: 요약표 도구 ───────────── */
+
+  function copySummary() {
+    var text = buildSummaryText(state.summaryScope);
+    copyText(text).then(function () { toast('요약 내용을 복사했어요. 메시지에 붙여 넣어 보세요'); });
+  }
+  function copyUrl() {
+    var url = location.href.split('#')[0];
+    copyText(url).then(function () { toast('주소를 복사했어요'); });
+  }
+  function doInstall() {
+    if (!deferredPrompt) { state.modal = { type: 'install' }; render(); return; }
+    var p = deferredPrompt;
+    deferredPrompt = null;
+    try {
+      p.prompt();
+      if (p.userChoice && p.userChoice.then) {
+        p.userChoice.then(function (choice) {
+          if (choice && choice.outcome === 'accepted') toast('홈 화면에 설치했어요');
+          state.modal = null;
+          render();
+        });
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ───────────── 이벤트 ───────────── */
+
+  function handleAction(action, el) {
+    var d = el.dataset;
+    switch (action) {
+      case 'guide': openOnboarding(); break;
+      case 'install': state.modal = { type: 'install' }; render(); break;
+      case 'localInfo': state.modal = { type: 'localInfo' }; render(); break;
+      case 'modalClose': closeModal(); break;
+      case 'confirmOk': confirmOk(); break;
+      case 'switchAdult': setView('adult'); break;
+      case 'switchChild': setView('child'); break;
+      case 'editMemo':
+        state.modal = { type: 'memo', draft: { meds: state.adult.memo.meds || '', allergy: state.adult.memo.allergy || '' } };
+        render();
+        break;
+      case 'saveMemo': saveMemo(); break;
+      case 'editChildInfo':
+        state.modal = {
+          type: 'childInfo',
+          draft: {
+            name: state.child.profile.name || '우리 아이',
+            age: String(state.child.profile.age == null ? '' : state.child.profile.age),
+            weight: String(state.child.profile.weight == null ? '' : state.child.profile.weight),
+            allergy: state.child.profile.allergy || ''
+          }
+        };
+        render();
+        break;
+      case 'saveChildInfo': saveChildInfo(); break;
+      case 'adultTab':
+        state.ui.adultTab = d.tab === 'post' ? 'post' : 'pre';
+        saveUi();
+        render();
+        break;
+      case 'toggleAdultMore':
+        state.ui.adultMore = !state.ui.adultMore;
+        saveUi();
+        render();
+        break;
+      case 'toggleChildMore':
+        state.ui.childMore = !state.ui.childMore;
+        saveUi();
+        render();
+        break;
+      case 'toggleSleep': {
+        var f1 = state.form.adultPre;
+        f1.sleep = f1.sleep === d.key ? null : d.key;
+        render();
+        break;
+      }
+      case 'toggleCond': {
+        var f2 = d.form === 'post' ? state.form.adultPost : state.form.adultPre;
+        f2.cond = f2.cond === d.key ? null : d.key;
+        render();
+        break;
+      }
+      case 'toggleAdultSym': {
+        var f3 = d.form === 'post' ? state.form.adultPost : state.form.adultPre;
+        toggleSet(f3.symptoms, d.sym);
+        render();
+        break;
+      }
+      case 'toggleChildChip':
+        toggleSet(state.form.child.symptoms, d.sym);
+        render();
+        break;
+      case 'saveAdultState': saveAdultState(); break;
+      case 'saveAdultPost': saveAdultPost(); break;
+      case 'saveChildCheck': saveChildCheck(); break;
+      case 'tempMinus': stepTemp(-0.1); break;
+      case 'tempPlus': stepTemp(0.1); break;
+      case 'saveTemp': saveTempFromInput(); break;
+      case 'medNow': addMedNow(d.ing); break;
+      case 'medLog': openMedLog(d.ing); break;
+      case 'saveMedLog': saveMedLog(); break;
+      case 'medHistDel': askDeleteMed(d.id); break;
+      case 'voice': onVoiceTap(d.scope); break;
+      case 'voiceStop': stopVoice(); break;
+      case 'voiceClear':
+        if (state.voice && state.voice.scope === d.scope) { state.voice = null; render(); }
+        break;
+      case 'voiceKeyboard': toggleVoiceKb(d.scope); break;
+      case 'voiceApplyKb': applyVoiceKb(d.scope); break;
+      case 'voiceAct': onVoiceAct(d.kind, d.ing); break;
+      case 'openCustom': state.modal = { type: 'custom', scope: d.scope === 'child' ? 'child' : 'adult', draft: '' }; render(); break;
+      case 'saveCustom': saveCustom(); break;
+      case 'openSummary': openSummary(d.scope); break;
+      case 'closeSummary': closeSummary(); break;
+      case 'sumCopy': copySummary(); break;
+      case 'toggleSummaryAll': state.summaryExpanded = !state.summaryExpanded; render(); break;
+      case 'sumDelete': askDeleteSummary(d.kind, d.id); break;
+      case 'delAdultRecord': askDeleteAdult(d.id); break;
+      case 'delChildEntry': askDeleteChild(d.kind, d.id); break;
+      case 'onbSkip': finishOnboarding(); break;
+      case 'onbNext': onbNext(); break;
+      case 'doInstall': doInstall(); break;
+      case 'copyUrl': copyUrl(); break;
+      case 'inappClose': closeInappBanner(); break;
+      case 'clearAll': askClearAll(); break;
+    }
+  }
+
+  function onDocClick(e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+    if (!t) return;
+    var action = t.dataset.action;
+    if (!action) return;
+    if (t.tagName === 'A') {
+      // intent:// 링크는 기본 이동을 그대로 두고, 실패 시 안내 타이머만 건다.
+      if (action === 'inappOpenChrome') onInappOpenChrome();
+      return;
+    }
+    e.preventDefault();
+    handleAction(action, t);
+  }
+
+  function onDocInput(e) {
+    var t = e.target;
+    if (!t || !t.dataset) return;
+    var model = t.dataset.model;
+    if (!model) return;
+    switch (model) {
+      case 'adultPreNote': state.form.adultPre.note = t.value; break;
+      case 'adultPostNote': state.form.adultPost.note = t.value; break;
+      case 'adultPostMedName': state.form.adultPost.medName = t.value; break;
+      case 'adultPostMedTime': state.form.adultPost.medTime = t.value; break;
+      case 'childNote': state.form.child.note = t.value; break;
+      case 'childTemp': state.form.child.tempValue = t.value; break;
+      case 'childTempTime': state.form.child.tempTime = t.value; break;
+      case 'voiceKb': if (state.voice) state.voice.kbText = t.value; break;
+      case 'memoMeds': if (state.modal && state.modal.draft) state.modal.draft.meds = t.value; break;
+      case 'memoAllergy': if (state.modal && state.modal.draft) state.modal.draft.allergy = t.value; break;
+      case 'ciName': if (state.modal && state.modal.draft) state.modal.draft.name = t.value; break;
+      case 'ciAge': if (state.modal && state.modal.draft) state.modal.draft.age = t.value; break;
+      case 'ciWeight': if (state.modal && state.modal.draft) state.modal.draft.weight = t.value; break;
+      case 'ciAllergy': if (state.modal && state.modal.draft) state.modal.draft.allergy = t.value; break;
+      case 'customInput': if (state.modal) state.modal.draft = t.value; break;
+      case 'medLogTime': if (state.modal) state.modal.time = t.value; break;
+      case 'medLogNote': if (state.modal) state.modal.note = t.value; break;
+    }
+  }
+
+  function onDocChange(e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === 'onbDontShow' && state.modal && state.modal.type === 'onboarding') {
+      state.onb.checked = !!t.checked;
+    }
+  }
+
+  function onKeydown(e) {
+    if (e.key === 'Escape' && state.modal) {
+      if (state.modal.type === 'onboarding') return;
+      if (state.modal.type === 'confirm' && state.modal.onOk && state.modal.danger) {
+        // 실수로 넘어가지 않게 danger 확인은 Esc로 닫지 않고 취소만 한다
+        state.modal = null;
+        render();
+        return;
+      }
+      state.modal = null;
+      render();
+    }
+  }
+
+  function registerSW() {
+    if (!('serviceWorker' in navigator)) return;
+    var ok = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!ok) return;
+    window.addEventListener('load', function () {
+      try { navigator.serviceWorker.register('./sw.js').catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+    });
+  }
+
+  /* ───────────── 초기화 ───────────── */
+
+  function init() {
+    loadState();
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('input', onDocInput);
+    document.addEventListener('change', onDocChange);
+    document.addEventListener('keydown', onKeydown);
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredPrompt = null;
+      toast('홈 화면에 설치했어요');
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' && inappOpenTimer) {
+        clearTimeout(inappOpenTimer);
+        inappOpenTimer = null;
+      }
+    });
+    if (!state.ui.onboardingDone) {
+      state.onb = { index: 0, checked: false };
+      state.modal = { type: 'onboarding' };
+    }
+    document.title = APP_TITLE;
+    render();
+    registerSW();
+  }
+
+  // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
+  window.HaruAnbu = {
+    parseKoreanNote: parseKoreanNote,
+    buildSummaryText: function (scope) { return buildSummaryText(scope); },
+    storageKeys: STORAGE_KEYS
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

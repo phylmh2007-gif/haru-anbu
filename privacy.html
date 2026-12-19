@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>하루안부 개인정보 처리방침</title>
+<meta name="theme-color" content="#2B6C84" />
+<meta name="description" content="하루안부는 서버 저장·회원가입이 없고, 모든 기록은 사용자의 기기(브라우저 localStorage)에만 저장됩니다." />
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<style>
+  @font-face {
+    font-family: "Pretendard Variable";
+    src: url("fonts/PretendardVariable.woff2") format("woff2-variations"), url("fonts/PretendardVariable.woff2") format("woff2");
+    font-weight: 45 920;
+    font-style: normal;
+    font-display: swap;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "맑은 고딕", sans-serif;
+    background: #f4f9fc;
+    color: #17313d;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 0 40px; min-height: 100dvh; background: #f4f9fc; }
+  .top {
+    background: linear-gradient(180deg, #2e738c 0%, #2b6c84 52%, #266078 100%);
+    color: #fff;
+    padding: calc(22px + env(safe-area-inset-top)) 20px 22px;
+    border-radius: 0 0 26px 26px;
+    box-shadow: 0 8px 22px rgba(31, 86, 107, 0.22);
+  }
+  .top .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; letter-spacing: -0.2px; opacity: 0.92; }
+  .top .brand img { width: 22px; height: 22px; border-radius: 6px; display: block; }
+  .top h1 { margin: 10px 0 6px; font-size: 23px; font-weight: 900; letter-spacing: -0.6px; line-height: 1.3; }
+  .top p { margin: 0; font-size: 12.5px; font-weight: 600; opacity: 0.9; }
+  main { padding: 16px 16px 0; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: #fff; border: 1px solid #d9e7ee; border-radius: 20px; padding: 16px 16px 14px; box-shadow: 0 3px 10px rgba(30, 60, 72, 0.04); }
+  .card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 850; letter-spacing: -0.25px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .no { width: 24px; height: 24px; border-radius: 50%; background: #2b6c84; color: #fff; display: grid; place-items: center; font-size: 11.5px; font-weight: 850; flex-shrink: 0; }
+  .card p { margin: 0 0 8px; font-size: 13px; color: #3f5c69; font-weight: 550; word-break: keep-all; }
+  .card p:last-child { margin-bottom: 0; }
+  .card ul { margin: 0; padding-left: 18px; }
+  .card li { font-size: 13px; color: #3f5c69; font-weight: 550; margin-bottom: 5px; word-break: keep-all; }
+  .card li b { color: #17313d; font-weight: 800; }
+  .card code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: #eef5f8; border: 1px solid #dbe7ec; border-radius: 6px; padding: 1px 5px; color: #235a70; overflow-wrap: anywhere; }
+  .note { background: #eef6f9; border: 1px solid #d9e7ee; border-radius: 14px; padding: 11px 13px; font-size: 12px; color: #5a7683; font-weight: 600; line-height: 1.55; word-break: keep-all; }
+  .back { display: block; margin: 18px 16px 0; text-align: center; background: linear-gradient(180deg, #31758e, #27627a); color: #fff; text-decoration: none; font-size: 15px; font-weight: 850; border-radius: 16px; padding: 14px; box-shadow: 0 8px 18px rgba(35, 90, 112, 0.26); }
+  .back:active { transform: translateY(1px); }
+  .foot { margin: 14px 20px 0; text-align: center; font-size: 11.5px; color: #8aa0aa; font-weight: 600; line-height: 1.6; }
+  a:focus-visible, .back:focus-visible { outline: 3px solid rgba(58, 141, 130, 0.55); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><img src="icons/icon-192.png" alt="" />하루안부</div>
+    <h1>개인정보 처리방침</h1>
+    <p>시행일 2026년 12월 19일 · 서버 저장 없음 · 로컬 전용</p>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2><span class="no">1</span>한 줄 요약</h2>
+      <p><b>하루안부는 회원가입이 없고, 기록한 내용을 어디로도 보내지 않아요.</b> 모든 기록은 지금 보고 있는 이 기기의 브라우저 저장소(<code>localStorage</code>)에만 남습니다.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">2</span>수집하지 않는 정보</h2>
+      <ul>
+        <li>이름·전화번호·이메일·생년월일 등 <b>계정 정보를 받지 않아요.</b></li>
+        <li>위치, 연락처, 사진, 주소록에 접근하지 않아요.</li>
+        <li>앱이 직접 운영하는 서버·데이터베이스가 없고, 분석·광고·추적 도구를 쓰지 않아요.</li>
+        <li>쿠키로 다른 사이트를 추적하지 않아요.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">3</span>기기에 저장되는 정보</h2>
+      <p>아래 세 가지 열쇠 이름으로 <b>이 브라우저에만</b> 저장돼요. 외부로 전송되지 않습니다.</p>
+      <ul>
+        <li><b>성인 기록</b> — <code>haru_anbu_adult_v1</code> : 고정 메모(복용약·알레르기), 진료 전 기록(수면·컨디션·증상·메모), 진료 후 약 경과 기록, 직접 입력한 증상</li>
+        <li><b>아동 기록</b> — <code>haru_anbu_child_v1</code> : 아이 이름·나이·체중·알레르기, 체온 기록, 해열제 성분별 복용 기록, 증상·돌봄 체크, 직접 입력한 항목</li>
+        <li><b>화면 설정</b> — <code>haru_anbu_ui_v1</code> : 처음 안내를 다시 보지 않을지 여부, 마지막으로 보던 화면(성인/아동), 펼침 상태</li>
+      </ul>
+      <p>성인 기록과 아동 기록은 서로 다른 열쇠에 <b>완전히 분리해서</b> 저장됩니다.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">4</span>지우는 방법</h2>
+      <ul>
+        <li>요약표 또는 목록에서 기록마다 <b>[✕]</b>를 눌러 하나씩 지울 수 있어요.</li>
+        <li>앱 화면 위 <b>[i]</b> → <b>[기록 전체 지우기]</b>로 이 기기의 하루안부 기록을 모두 지울 수 있어요.</li>
+        <li>브라우저 설정에서 <b>사이트 데이터 삭제</b>를 하면 기록이 함께 사라집니다. 반대로 말하면, 브라우저 데이터를 지우면 복구할 수 없으니 <b>중요한 기록은 요약표의 [텍스트 복사]로 남겨 두세요.</b></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">5</span>음성 입력에 대해</h2>
+      <p>음성 입력은 브라우저가 제공하는 음성 인식 기능(Speech Recognition)을 빌려 쓰며, 말한 내용은 글자로 바꿔 해당 칸에 넣는 데만 씁니다. <b>앱은 음성 파일을 저장하거나 전송하지 않아요.</b></p>
+      <p>다만 브라우저·운영체제에 따라 음성 인식 처리가 해당 제조사의 서버를 거칠 수 있어요. 음성 기능을 쓰지 않아도 모든 기록을 터치나 키보드로 직접 남길 수 있습니다.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">6</span>사용자가 직접 하는 공유</h2>
+      <p>[텍스트 복사]는 사용자가 버튼을 누를 때만 동작해요. 복사한 내용을 누구에게 보여 줄지는 전적으로 사용자가 정합니다.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">7</span>의학적 조언이 아닙니다</h2>
+      <p>하루안부는 증상을 검색하거나 병명을 추측하지 않고, 약 복용을 권하지도 않아요. 사용자가 말한 사실과 숫자를 그대로 정리해 보여 주는 기록 도구입니다. 진단·치료에 관한 판단은 의사·약사 등 전문가와 상의해 주세요. 응급 상황이면 119 또는 가까운 응급실을 이용해 주세요.</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="no">8</span>외부 연결</h2>
+      <p>앱 화면·글꼴·아이콘은 모두 이 앱과 같은 주소에서만 불러옵니다. 외부 광고·분석·API 서버로 요청을 보내지 않아요. 인터넷이 없거나 비행기 모드여도 홈 화면에 설치한 앱이 열립니다.</p>
+    </section>
+
+    <div class="note">이 처리방침은 앱 화면 위 <b>[i]</b> 버튼과 이 페이지에서 언제든 다시 볼 수 있어요. 내용이 바뀌면 이 페이지의 시행일을 고쳐 알립니다.</div>
+  </main>
+
+  <a class="back" href="index.html">← 하루안부로 돌아가기</a>
+  <p class="foot">하루안부 · 내 폰에만 저장하는 몸 상태 기록</p>
+</div>
+</body>
+</html>
