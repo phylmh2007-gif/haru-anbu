@@ -1200,13 +1200,13 @@
 
   /* ───────────── 렌더: 모달 ───────────── */
 
-  function sheetHtml(title, body, foot) {
+  function sheetHtml(title, body, foot, footClass) {
     return '<div class="modal-root"><div class="modal-backdrop" data-action="modalClose"></div>' +
       '<div class="modal-sheet" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
       '<div class="modal-grip" aria-hidden="true"></div>' +
       '<div class="modal-head"><h2>' + esc(title) + '</h2><button type="button" class="modal-x" data-action="modalClose" aria-label="닫기">✕</button></div>' +
       '<div class="modal-body">' + body + '</div>' +
-      (foot ? '<div class="modal-foot">' + foot + '</div>' : '') +
+      (foot ? '<div class="modal-foot' + (footClass ? ' ' + footClass : '') + '">' + foot + '</div>' : '') +
       '</div></div>';
   }
 
@@ -1240,9 +1240,10 @@
     var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var isAndroid = /Android/i.test(ua);
     var isEdge = /Edg\//.test(ua);
+    var isSamsung = /SamsungBrowser/i.test(ua);
     var isChrome = /Chrome\//.test(ua) && !isEdge && !/OPR\/|SamsungBrowser|Whale|Daum/i.test(ua);
     var isSafari = /Safari\//.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|OPiOS|Whale|Daum/i.test(ua);
-    return { ua: ua, standalone: standalone, inApp: inApp, isIOS: isIOS, isAndroid: isAndroid, isEdge: isEdge, isChrome: isChrome, isSafari: isSafari };
+    return { ua: ua, standalone: standalone, inApp: inApp, isIOS: isIOS, isAndroid: isAndroid, isEdge: isEdge, isChrome: isChrome, isSafari: isSafari, isSamsung: isSamsung };
   }
 
   /* ───────────── 인앱 브라우저 자동 안내 배너 ───────────── */
@@ -1324,40 +1325,132 @@
     }, 1500);
   }
 
+  /* ───────────── 설치 안내 (환경별 1·2·3단계) ───────────── */
+
+  function installStepsHtml(steps) {
+    return '<div class="info-list">' + steps.map(function (st) {
+      return '<div class="info-item"><span class="info-ic">' + st[0] + '</span>' +
+        '<div class="info-tx"><b>' + st[1] + '</b><span>' + st[2] + '</span></div></div>';
+    }).join('') + '</div>';
+  }
+
+  // 현재 브라우저에 맞는 ‘직접 홈 화면에 추가’ 단계.
+  // 설치 안내 모달과 원클릭 설치 보조 안내에서 함께 쓴다.
+  function directInstallSteps(env) {
+    if (env.isIOS && env.isSafari) {
+      return [
+        [1, '화면 맨 아래(가운데) <b>공유 아이콘(□↑)</b>을 누르세요', 'Safari 맨 아래 가운데에 있는 네모 상자에서 화살표가 위로 나가는 <b>□↑</b> 모양이에요. 아이패드는 오른쪽 위에 있어요.'],
+        [2, '아래로 내려 <b>‘홈 화면에 추가’</b>를 누르세요', '공유 메뉴가 열리면 목록을 아래로 조금 내려서 <b>‘홈 화면에 추가’</b>를 찾아 누르세요.'],
+        [3, '오른쪽 위 <b>‘추가’</b>를 누르세요', '홈 화면에 <b>하루안부</b> 아이콘이 생겨요. 아이콘을 누르면 앱처럼 열려요.']
+      ];
+    }
+    if (env.isIOS) {
+      return [
+        [1, '아래 <b>[주소 복사]</b> 버튼을 누르세요', '이 페이지 주소가 복사돼요.'],
+        [2, '아이폰 <b>Safari</b> 앱을 열어 주소창에 붙여넣기', '맨 아래 주소창을 길게 눌러 <b>붙여넣기</b>를 누르고, 키보드의 <b>이동</b>(또는 ⏎)을 누르세요.'],
+        [3, '<b>공유(□↑) → ‘홈 화면에 추가’ → ‘추가’</b>', 'Safari 맨 아래 가운데 공유 아이콘을 누르고 <b>‘홈 화면에 추가’</b> → 오른쪽 위 <b>‘추가’</b>를 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
+      ];
+    }
+    if (env.isAndroid && env.isSamsung) {
+      return [
+        [1, '화면 오른쪽 아래(또는 위) <b>줄 3개(≡)</b> 메뉴를 누르세요', '삼성 인터넷 화면 오른쪽 아래(또는 오른쪽 위)에 있는 가로줄 3개 <b>≡</b> 아이콘을 누르세요.'],
+        [2, '<b>‘현재 페이지 추가’</b> → <b>‘홈 화면’</b>을 누르세요', '메뉴를 내려 <b>‘현재 페이지 추가’</b>를 누르고, 이어서 나오는 <b>‘홈 화면’</b>을 고르세요.'],
+        [3, '<b>‘추가’</b>를 누르세요', '바탕화면에 <b>하루안부</b> 아이콘이 생겨요. 아이콘을 누르면 앱처럼 열려요.']
+      ];
+    }
+    if (env.isAndroid && env.isChrome) {
+      return [
+        [1, '화면 오른쪽 위 <b>점 3개(⋮)</b> 메뉴를 누르세요', '크롬 화면 오른쪽 위(주소창 오른쪽)에 있는 세로 점 3개 <b>⋮</b> 아이콘을 누르세요.'],
+        [2, '<b>‘홈 화면에 추가’</b>(또는 <b>‘앱 설치’</b>)를 누르세요', '메뉴가 길게 나오면 아래로 조금 내려서 찾으세요. 휴대폰에 따라 <b>‘앱 설치’</b>로 보일 수 있어요.'],
+        [3, '<b>‘설치’</b> 또는 <b>‘추가’</b>를 누르세요', '바탕화면에 <b>하루안부</b> 아이콘이 생겨요. 아이콘을 누르면 앱처럼 열려요.']
+      ];
+    }
+    if (env.isAndroid) {
+      return [
+        [1, '아래 <b>[주소 복사]</b> 버튼을 누르세요', '이 페이지 주소가 복사돼요.'],
+        [2, '<b>크롬</b> 앱을 열고 주소창에 붙여넣으세요', '크롬 맨 위 주소창을 길게 눌러 <b>붙여넣기</b>를 누르면 이 페이지가 열려요.'],
+        [3, '<b>오른쪽 위 ⋮ → ‘홈 화면에 추가’ → ‘설치’</b>', '안드로이드는 <b>크롬</b>이나 <b>삼성 인터넷</b>에서 열면 바로 홈 화면에 추가할 수 있어요. 바탕화면에 <b>하루안부</b> 아이콘이 생겨요.']
+      ];
+    }
+    if (env.isChrome || env.isEdge) {
+      return [
+        [1, '주소창 오른쪽 <b>설치 아이콘</b>을 누르세요', '주소창 오른쪽에 있는 모니터·화살표 모양의 설치 아이콘이에요. 보이지 않으면 오른쪽 위 <b>⋮</b>(엣지는 <b>···</b>) 메뉴를 누르세요.'],
+        [2, '<b>‘설치’</b>(또는 <b>‘앱 설치’</b>)를 누르세요', '브라우저 메뉴에서는 <b>‘앱’</b> → <b>‘이 사이트를 앱으로 설치’</b>로도 찾을 수 있어요. 완료하면 내 컴퓨터에도 하루안부 앱이 생겨요.']
+      ];
+    }
+    return null;
+  }
+
   function installModalHtml() {
     var env = detectEnv();
-    var body = '', foot = '';
+    var body = '', foot = '', footClass = '';
     var copyBtn = '<button type="button" class="btn-soft" data-action="copyUrl">주소 복사</button>';
     var okBtn = '<button type="button" class="btn-primary" data-action="modalClose">확인</button>';
+    var steps = directInstallSteps(env);
     if (env.standalone) {
       body = '<p class="modal-desc">이미 앱처럼 열려 있어요. 홈 화면의 <b>하루안부</b> 아이콘으로 언제든 바로 켤 수 있어요.</p>';
       foot = okBtn;
     } else if (deferredPrompt) {
-      body = '<p class="modal-desc">아래 버튼을 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요. 한 번 설치하면 인터넷이 없어도 열려요.</p>';
+      body = '<p class="modal-desc">아래 <b>[지금 앱처럼 설치하기]</b> 버튼을 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요. 한 번 설치하면 인터넷이 없어도 열려요.</p>' +
+        '<p class="install-sub">버튼이 안 먹히면 아래 순서로 직접 추가하세요.</p>' +
+        installStepsHtml(steps || [
+          [1, '브라우저 메뉴를 여세요', '오른쪽 위 메뉴(⋮ 또는 ···)를 누르세요.'],
+          [2, '<b>‘홈 화면에 추가’</b> 또는 <b>‘앱 설치’</b>를 누르세요', '메뉴를 아래로 내려 찾으세요.'],
+          [3, '<b>‘설치’</b> 또는 <b>‘추가’</b>를 누르세요', '홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
+        ]);
       foot = '<button type="button" class="btn-soft" data-action="modalClose">나중에</button><button type="button" class="btn-primary" data-action="doInstall">지금 앱처럼 설치하기</button>';
+    } else if (env.inApp && env.isIOS) {
+      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 여기서는 바로 설치할 수 없어요. <b>Safari</b>로 옮겨서 설치해 주세요.</p>' +
+        installStepsHtml([
+          [1, '오른쪽 위(또는 아래) <b>···</b> 메뉴 → <b>‘Safari로 열기’</b>', '화면 오른쪽 위 또는 아래쪽의 점 3개 <b>···</b> 아이콘을 누르고 <b>‘Safari로 열기’</b>를 고르세요.'],
+          [2, 'Safari <b>아래쪽 공유(□↑)</b> 버튼을 누르세요', 'Safari 맨 아래 가운데에 있는 네모 상자에서 화살표가 위로 나가는 <b>□↑</b> 아이콘을 누르세요.'],
+          [3, '<b>‘홈 화면에 추가’</b> → <b>‘추가’</b> 탭', '메뉴를 아래로 내려 <b>‘홈 화면에 추가’</b>를 누르고, 오른쪽 위 <b>‘추가’</b>를 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
+        ]);
+      foot = copyBtn + okBtn;
+    } else if (env.inApp && env.isAndroid) {
+      var intent = buildChromeIntentUrl();
+      var openChromeBtn = intent
+        ? '<a class="btn-primary btn-link" id="installOpenChrome" href="' + esc(intent) + '" data-action="inappOpenChrome">크롬으로 열기</a>'
+        : '';
+      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 여기서는 바로 설치할 수 없어요. <b>크롬</b>으로 옮겨서 설치해 주세요.</p>' +
+        installStepsHtml([
+          [1, '아래 <b>[크롬으로 열기]</b> 버튼(또는 오른쪽 위 <b>⋮</b> → <b>‘다른 브라우저로 열기’</b>)', '아래 <b>[크롬으로 열기]</b>를 누르세요. 버튼이 안 되면 화면 오른쪽 위 <b>⋮</b> 메뉴 → <b>‘다른 브라우저로 열기’</b>에서 크롬을 고르세요.'],
+          [2, '크롬이 열리면 오른쪽 위 <b>⋮</b> 메뉴를 누르세요', '크롬 화면 오른쪽 위(주소창 오른쪽)에 있는 세로 점 3개 <b>⋮</b> 아이콘을 누르세요.'],
+          [3, '<b>‘홈 화면에 추가’</b> → <b>‘설치’</b> 탭', '메뉴에서 <b>‘홈 화면에 추가’</b>(또는 <b>‘앱 설치’</b>)를 누르고, 나오는 창에서 <b>‘설치’</b>를 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
+        ]);
+      foot = openChromeBtn + copyBtn + okBtn;
+      footClass = 'modal-foot-3';
     } else if (env.inApp) {
-      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 설치가 막혀 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 누르거나, 주소를 복사해 크롬·사파리 주소창에 붙여 여세요.</p>';
+      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 설치가 막혀 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 누르거나, 주소를 복사해 크롬·사파리·엣지 주소창에 붙여 여세요.</p>' +
+        installStepsHtml([
+          [1, '아래 <b>[주소 복사]</b> 버튼을 누르세요', '이 페이지 주소가 복사돼요.'],
+          [2, '<b>크롬·엣지·사파리</b> 주소창에 붙여넣으세요', '맨 위 주소창을 길게 눌러(또는 오른쪽 클릭해) <b>붙여넣기</b>를 누르세요.'],
+          [3, '브라우저 메뉴에서 <b>‘홈 화면에 추가’</b>·<b>‘앱 설치’</b>', '크롬 오른쪽 위 <b>⋮</b> → <b>‘홈 화면에 추가’</b>(PC는 <b>‘앱 설치’</b>)를 누르면 아이콘이 생겨요.']
+        ]);
       foot = copyBtn + okBtn;
     } else if (env.isIOS && env.isSafari) {
-      body = '<p class="modal-desc">사파리 아래쪽 <b>[공유 ↑]</b> 버튼을 누르고 → <b>‘홈 화면에 추가’</b> → <b>‘추가’</b>를 누르면 끝나요.</p>';
+      body = '<p class="modal-desc">사파리에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
       foot = okBtn;
     } else if (env.isIOS) {
-      body = '<p class="modal-desc">아이폰에서는 <b>사파리</b>로 열어야 홈 화면에 추가할 수 있어요. 주소를 복사해 사파리 주소창에 붙여 여세요.</p>';
+      body = '<p class="modal-desc">아이폰에서는 <b>Safari</b>로 열어야 홈 화면에 추가할 수 있어요. 아래 순서대로 옮겨 주세요.</p>' + installStepsHtml(steps);
       foot = copyBtn + okBtn;
+    } else if (env.isAndroid && env.isSamsung) {
+      body = '<p class="modal-desc">삼성 인터넷에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
+      foot = okBtn;
     } else if (env.isAndroid && env.isChrome) {
-      body = '<p class="modal-desc">크롬 오른쪽 위 <b>메뉴(점 3개)</b> → <b>‘홈 화면에 추가’</b> 또는 <b>‘앱 설치’</b>를 누르면 홈 화면에 아이콘이 생겨요.</p>';
+      body = '<p class="modal-desc">크롬에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
       foot = okBtn;
     } else if (env.isAndroid) {
-      body = '<p class="modal-desc">안드로이드는 <b>크롬</b>에서 열면 홈 화면에 설치할 수 있어요. 주소를 복사해 크롬 주소창에 붙여 여세요.</p>';
+      body = '<p class="modal-desc">지금 브라우저에서는 홈 화면 추가 메뉴가 없을 수 있어요. 안드로이드는 <b>크롬</b>이나 <b>삼성 인터넷</b>에서 열면 바로 추가할 수 있어요.</p>' + installStepsHtml(steps);
       foot = copyBtn + okBtn;
     } else if (env.isChrome || env.isEdge) {
-      body = '<p class="modal-desc">주소창 오른쪽의 <b>설치 아이콘</b>(또는 브라우저 메뉴 → <b>‘앱 설치’</b>)을 누르면 내 컴퓨터에도 앱처럼 설치돼요.</p>';
+      body = '<p class="modal-desc">컴퓨터 크롬·엣지에서는 주소창 오른쪽의 설치 아이콘으로 내 컴퓨터에도 앱처럼 설치할 수 있어요.</p>' + installStepsHtml(steps);
       foot = okBtn;
     } else {
       body = '<p class="modal-desc">이 브라우저는 홈 화면 설치를 지원하지 않아요. 안드로이드는 <b>크롬</b>, 아이폰은 <b>사파리</b>에서 열어 주세요.</p>';
       foot = copyBtn + okBtn;
     }
-    return sheetHtml('앱처럼 설치하기', body, foot);
+    return sheetHtml('앱처럼 설치하기', body, foot, footClass);
   }
 
   function localInfoModalHtml() {
@@ -1978,6 +2071,26 @@
     var url = location.href.split('#')[0];
     copyText(url).then(function () { toast('주소를 복사했어요'); });
   }
+  // 상단 [설치] 버튼: 브라우저가 설치 팝업을 지원하면(deferredPrompt) 모달 없이
+  // 곧바로 기본 설치 팝업을 띄우고, 지원하지 않을 때만 단계별 안내 모달을 연다.
+  function onInstallTap() {
+    if (deferredPrompt) {
+      var p = deferredPrompt;
+      deferredPrompt = null;
+      try {
+        p.prompt();
+        if (p.userChoice && p.userChoice.then) {
+          p.userChoice.then(function (choice) {
+            if (choice && choice.outcome === 'accepted') toast('홈 화면에 추가했어요');
+          }, function () { /* ignore */ });
+        }
+      } catch (e) { /* ignore */ }
+      return;
+    }
+    state.modal = { type: 'install' };
+    render();
+  }
+
   function doInstall() {
     if (!deferredPrompt) { state.modal = { type: 'install' }; render(); return; }
     var p = deferredPrompt;
@@ -1986,7 +2099,7 @@
       p.prompt();
       if (p.userChoice && p.userChoice.then) {
         p.userChoice.then(function (choice) {
-          if (choice && choice.outcome === 'accepted') toast('홈 화면에 설치했어요');
+          if (choice && choice.outcome === 'accepted') toast('홈 화면에 추가했어요');
           state.modal = null;
           render();
         });
@@ -2000,7 +2113,7 @@
     var d = el.dataset;
     switch (action) {
       case 'guide': openOnboarding(); break;
-      case 'install': state.modal = { type: 'install' }; render(); break;
+      case 'install': onInstallTap(); break;
       case 'localInfo': state.modal = { type: 'localInfo' }; render(); break;
       case 'modalClose': closeModal(); break;
       case 'confirmOk': confirmOk(); break;
@@ -2182,7 +2295,7 @@
     });
     window.addEventListener('appinstalled', function () {
       deferredPrompt = null;
-      toast('홈 화면에 설치했어요');
+      toast('홈 화면에 추가했어요');
     });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible' && inappOpenTimer) {

@@ -2158,7 +2158,7 @@ a:focus-visible {
   min-width: 0;
 }
 
-.info-tx b {
+.info-tx > b {
   display: block;
   font-size: 13px;
   font-weight: 800;
@@ -2166,13 +2166,53 @@ a:focus-visible {
   margin-bottom: 2px;
 }
 
-.info-tx span {
+.info-tx > span {
   display: block;
   font-size: 12px;
   line-height: 1.5;
   color: #5a7683;
   font-weight: 550;
   word-break: keep-all;
+}
+
+/* 제목·설명 안에 들어가는 강조(<b>)는 줄을 바꾸지 않고 글자만 굵게 */
+.info-tx > b b,
+.info-tx > span b {
+  display: inline;
+  font-weight: 800;
+  color: #2b5a6d;
+}
+
+/* 설치 안내 모달: 원클릭 설치 보조 안내 문구 · 링크형 버튼 · 3열 버튼 */
+.install-sub {
+  margin: 14px 0 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #17313d;
+  word-break: keep-all;
+}
+
+.modal-foot a.btn-primary,
+.modal-foot a.btn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  font-family: inherit;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.modal-foot.modal-foot-3 {
+  gap: 6px;
+}
+
+.modal-foot.modal-foot-3 .btn-primary,
+.modal-foot.modal-foot-3 .btn-soft {
+  font-size: 13px;
+  padding: 10px 4px;
 }
 
 .privacy-link {
