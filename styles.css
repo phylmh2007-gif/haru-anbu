@@ -825,6 +825,26 @@ a:focus-visible {
   color: #b05236;
 }
 
+.voice-msg.listening-msg .stop-btn {
+  display: inline-block;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 11px;
+  margin: 0 1px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  vertical-align: baseline;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.voice-msg.listening-msg .stop-btn:active {
+  transform: scale(0.96);
+}
+
 .voice-result {
   margin-top: 10px;
   background: var(--accent-softer);
@@ -858,6 +878,25 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
+}
+
+.vr-said {
+  margin: 0 0 7px;
+  padding: 7px 9px;
+  background: #fff;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: keep-all;
+}
+
+.vr-said-k {
+  color: var(--accent-ink);
+  font-weight: 800;
+  margin-right: 2px;
 }
 
 .vr-tag {

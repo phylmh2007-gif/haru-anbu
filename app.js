@@ -87,7 +87,7 @@
       badge: '쉬운 입력 방법',
       title: '손이 바쁠 땐 말로,<br>조용한 곳에선 터치로',
       cards: [
-        { t: '마이크 눌러 5초 음성 기록', d: '“우리 아이 38.4도, 타이레놀 먹임”처럼 말하면 체온과 약을 칸에 채워요.' },
+        { t: '마이크 눌러 말로 기록', d: '“우리 아이 38.4도, 타이레놀 먹임”처럼 말한 뒤 [멈추고 적용]을 누르면 체온과 약을 칸에 채워요.' },
         { t: '카톡 창 말고 기본 브라우저로', d: '크롬·사파리에서 열어야 음성 입력이 되고, 홈 화면 아이콘 설치도 가능해요.' },
         { t: '진료 전후 버튼 하나로 요약', d: '병원에 도착하면 ‘의사 보여주기용 1장’을 눌러 바로 내미세요.' }
       ],
@@ -619,14 +619,16 @@
   function voiceCardHtml(scope, opts) {
     var v = state.voice && state.voice.scope === scope ? state.voice : null;
     var listening = !!(v && v.status === 'listening');
+    var live = listening ? joinSpoken(v.finalText, v.interim) : '';
     var sub = listening
-      ? (v.interim ? '“' + esc(v.interim) + '”' : '듣고 있어요… 말씀해 주세요')
+      ? (live ? '“' + esc(live) + '”' : '듣고 있어요… 말씀해 주세요')
       : opts.placeholder;
     var extra = '';
     if (listening) {
-      extra += '<p class="voice-msg">듣는 중이에요. 말씀을 마치면 자동으로 멈춰요. <button type="button" class="link-btn" data-action="voiceStop">멈추기</button></p>';
+      extra += '<p class="voice-msg listening-msg">듣고 있어요… 다 말씀하신 뒤 <button type="button" class="stop-btn" data-action="voiceStop">멈추고 적용</button> 버튼을 눌러 주세요.</p>';
     }
     if (v && v.status === 'error' && v.error) extra += '<p class="voice-msg error">' + esc(v.error) + '</p>';
+    if (v && v.notice && !listening) extra += '<p class="voice-msg">' + esc(v.notice) + '</p>';
     if (v && v.result) extra += renderVoiceResult(scope, v.result);
     if (v && v.kbOpen) {
       extra += '<div class="voice-kb"><div class="kb-row">' +
@@ -635,7 +637,7 @@
         '<p class="vr-note">적은 내용에서 체온·증상·해열제·수면을 찾아 칸에 채워요. 말한 내용은 메모에 그대로 남아요.</p></div>';
     }
     var kbLabel = (v && v.kbOpen) ? '키보드 입력 닫기' : '음성 대신 글로 남기기';
-    return '<section class="card voice-card' + (listening ? ' listening' : '') + '">' +
+    return '<section class="card voice-card' + (listening ? ' listening' : '') + '" data-scope="' + scope + '">' +
       '<button type="button" class="voice-main" data-action="voice" data-scope="' + scope + '" aria-label="' + (listening ? '음성 입력 멈추기' : '음성으로 기록하기') + '">' +
       '<span class="mic-orb" aria-hidden="true">' + MIC_SVG + '</span>' +
       '<span class="voice-text"><strong class="voice-title">' + esc(opts.title) + '</strong><span class="voice-sub">' + sub + '</span></span>' +
@@ -646,6 +648,8 @@
   }
 
   function renderVoiceResult(scope, p) {
+    var said = state.voice && state.voice.scope === scope ? String(state.voice.resultText || '').trim() : '';
+    var saidHtml = said ? '<p class="vr-said"><span class="vr-said-k">들린 말:</span> “' + esc(said) + '”</p>' : '';
     if (scope === 'child') {
       var tags = [];
       if (p.temp != null) tags.push('체온 ' + p.temp.toFixed(1) + '℃');
@@ -662,6 +666,7 @@
       if (p.symptoms.length || p.care.length) btns.push('<button type="button" class="vr-btn" data-action="voiceAct" data-kind="check">증상·돌봄 저장</button>');
       return '<div class="voice-result">' +
         '<div class="vr-head"><span>말에서 찾은 내용</span><button type="button" class="vr-clear" data-action="voiceClear" data-scope="child">닫기</button></div>' +
+        saidHtml +
         (tags.length
           ? '<div class="vr-tags">' + tags.map(function (t) { return '<span class="vr-tag">' + t + '</span>'; }).join('') + '</div>'
           : '<p class="vr-note">체온·증상·해열제 낱말을 찾지 못했어요. 말한 내용은 메모에 적어 뒀어요.</p>') +
@@ -680,6 +685,7 @@
     }
     return '<div class="voice-result">' +
       '<div class="vr-head"><span>말에서 찾은 내용</span><button type="button" class="vr-clear" data-action="voiceClear" data-scope="' + scope + '">닫기</button></div>' +
+      saidHtml +
       (tags2.length
         ? '<div class="vr-tags">' + tags2.map(function (t) { return '<span class="vr-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
           '<p class="vr-note">아래 칸에 채워 뒀어요. 확인한 뒤 저장 버튼을 눌러 주세요.</p>'
@@ -1601,6 +1607,7 @@
   }
 
   function setView(view) {
+    if (view !== state.view) stopVoiceIfListening();
     state.view = view;
     state.ui.view = view;
     saveUi();
@@ -1610,6 +1617,7 @@
   }
 
   function openSummary(scope) {
+    stopVoiceIfListening();
     state.summaryFrom = state.view;
     state.summaryScope = scope === 'child' ? 'child' : 'adult';
     state.summaryExpanded = false;
@@ -1904,19 +1912,76 @@
 
   /* ───────────── 동작: 음성 ───────────── */
 
-  function stopVoice(silent) {
-    try { if (recog) recog.stop(); } catch (e) { /* ignore */ }
-    if (state.voice && state.voice.status === 'listening') {
-      state.voice.status = 'idle';
-      state.voice.interim = '';
+  // 음성 인식은 continuous 모드로 켜 두고, 사용자가 [멈추고 적용]을 누를 때만 멈춘다.
+  // 안드로이드 크롬·삼성 인터넷은 잠깐 쉬면 onend를 스스로 부르므로, 사용자가 멈춘 게 아니면
+  // 그때까지 들은 말(finalText + interim)을 버리지 않고 이어서 다시 듣는다.
+  var voiceManualStop = false;
+  var voiceRestartTimer = null;
+  var voiceRestartCount = 0;
+  var VOICE_MAX_RESTARTS = 24;
+  var VOICE_RESTART_DELAY = 180;
+
+  function joinSpoken() {
+    var parts = [];
+    for (var i = 0; i < arguments.length; i++) {
+      var s = String(arguments[i] == null ? '' : arguments[i]).trim();
+      if (s) parts.push(s);
     }
-    listeningScope = null;
-    if (!silent) render();
+    return parts.join(' ');
   }
 
-  function applyVoiceText(scope, text) {
+  function clearVoiceRecog() {
+    if (voiceRestartTimer) { clearTimeout(voiceRestartTimer); voiceRestartTimer = null; }
+    if (recog) {
+      var r = recog;
+      recog = null;
+      try { r.onstart = null; r.onresult = null; r.onerror = null; r.onend = null; } catch (e) { /* ignore */ }
+      try { r.stop(); } catch (e1) { try { r.abort(); } catch (e2) { /* ignore */ } }
+    }
+  }
+
+  function updateVoiceLive(scope) {
+    var v = state.voice;
+    if (!v || v.scope !== scope || v.status !== 'listening') return;
+    var live = joinSpoken(v.finalText, v.interim);
+    var cards = document.querySelectorAll('.voice-card');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-scope') !== scope) continue;
+      var subEl = cards[i].querySelector('.voice-sub');
+      if (subEl) subEl.textContent = live ? '“' + live + '”' : '듣고 있어요… 말씀해 주세요';
+    }
+  }
+
+  function stopVoice(silent) {
+    var v = state.voice;
+    var wasListening = !!(v && v.status === 'listening');
+    var scope = wasListening ? v.scope : null;
+    voiceManualStop = true;
+    clearVoiceRecog();
+    listeningScope = null;
+    if (!wasListening || !scope) { if (!silent) render(); return; }
+    var combined = joinSpoken(v.finalText, v.interim);
+    if (!combined) {
+      state.voice = {
+        scope: scope, status: 'idle', finalText: '', interim: '', error: null,
+        notice: '들린 말이 없어요. 다시 눌러 말씀해 주세요.',
+        result: v.result || null, resultText: v.resultText || '',
+        kbOpen: !!v.kbOpen, kbText: v.kbText || ''
+      };
+      render();
+      toast('들린 말이 없어요. 다시 눌러 말씀해 주세요.');
+      return;
+    }
+    applyVoiceText(scope, combined);
+  }
+
+  function stopVoiceIfListening() {
+    if (state.voice && state.voice.status === 'listening') stopVoice(true);
+  }
+
+  function applyVoiceText(scope, text, opts) {
     var raw = String(text || '').trim();
-    if (!raw) return;
+    if (!raw) return false;
     var kind = scope === 'child' ? 'child' : 'adult';
     var p = parseKoreanNote(raw, kind);
     if (scope === 'adult-pre') {
@@ -1954,14 +2019,119 @@
       fc.note = appendNote(fc.note, raw);
     }
     saveUi();
-    var base = state.voice && state.voice.scope === scope ? state.voice : {};
     state.voice = {
-      scope: scope, status: 'idle', interim: '', error: null,
+      scope: scope, status: (opts && opts.status) || 'idle', finalText: '', interim: '',
+      error: (opts && opts.error) || null, notice: null,
       result: p, resultText: raw,
       kbOpen: false, kbText: ''
     };
     render();
     toast('말한 내용을 칸에 채웠어요');
+    return true;
+  }
+
+  function spawnVoiceRecog(scope, baseFinal) {
+    var r = new SpeechRec();
+    recog = r;
+    r.lang = 'ko-KR';
+    r.interimResults = true;
+    r.continuous = true;
+    r.maxAlternatives = 1;
+    r.onstart = function () { /* 시작되면 onresult에서 재시작 실패 횟수를 초기화한다 */ };
+    r.onresult = function (ev) {
+      if (recog !== r || voiceManualStop) return;
+      var v = state.voice;
+      if (!v || v.scope !== scope || v.status !== 'listening') return;
+      var results = ev && ev.results ? ev.results : [];
+      var sessFinal = '', interim = '';
+      for (var i = 0; i < results.length; i++) {
+        var res = results[i];
+        var txt = res && res[0] && res[0].transcript ? String(res[0].transcript) : '';
+        if (!txt) continue;
+        if (res.isFinal) sessFinal += txt;
+        else interim += txt;
+      }
+      v.finalText = joinSpoken(baseFinal, sessFinal);
+      v.interim = interim.trim();
+      if (v.finalText || v.interim) voiceRestartCount = 0;
+      updateVoiceLive(scope);
+    };
+    r.onerror = function (ev) {
+      if (recog !== r) return;
+      var code = ev && ev.error;
+      if (voiceManualStop || code === 'aborted') return;
+      // 말을 잠깐 멈춘 동안 자주 오는 no-speech는 오류로 보지 않는다(뒤따르는 onend에서 자동 재시작).
+      if (code === 'no-speech') return;
+      var msg = '음성 입력을 쓰지 못했어요. 아래 칩으로 직접 기록해 주세요.';
+      if (code === 'not-allowed' || code === 'service-not-allowed') msg = '마이크 권한이 꺼져 있어요. 주소창 옆 자물쇠(또는 사이트 설정)에서 마이크를 허용해 주세요.';
+      else if (code === 'network') msg = '음성 인식에 인터넷 연결이 필요해요(브라우저 음성 인식 기능). 아래 칩으로 직접 기록하거나 “음성 대신 글로 남기기”를 써 주세요.';
+      else if (code === 'audio-capture') msg = '마이크를 찾지 못했어요. 마이크가 연결돼 있는지 확인해 주세요.';
+      var v = state.voice;
+      if (!v || v.scope !== scope || v.status !== 'listening') return;
+      var combined = joinSpoken(v.finalText, v.interim);
+      voiceManualStop = true;
+      clearVoiceRecog();
+      listeningScope = null;
+      if (combined) {
+        // 멈출 수 없게 된 상황이라도 이미 들린 말은 텍스트로 적용해 둔다.
+        applyVoiceText(scope, combined, { status: 'error', error: msg });
+      } else {
+        state.voice = {
+          scope: scope, status: 'error', finalText: '', interim: '', error: msg, notice: null,
+          result: v.result || null, resultText: v.resultText || '',
+          kbOpen: !!v.kbOpen, kbText: v.kbText || ''
+        };
+        render();
+      }
+    };
+    r.onend = function () {
+      if (recog !== r) return;
+      if (voiceManualStop) return;
+      var v = state.voice;
+      if (!v || v.scope !== scope || v.status !== 'listening') return;
+      // 브라우저가 침묵/일시정지로 스스로 멈췄을 때는 지금까지 들린 말을 버리지 않고 확정으로 옮겨 두고 다시 듣는다.
+      v.finalText = joinSpoken(v.finalText, v.interim);
+      v.interim = '';
+      updateVoiceLive(scope);
+      scheduleVoiceRestart(scope);
+    };
+    try { r.start(); } catch (e) { if (recog === r) recog = null; throw e; }
+  }
+
+  function scheduleVoiceRestart(scope) {
+    if (voiceRestartTimer) { clearTimeout(voiceRestartTimer); voiceRestartTimer = null; }
+    voiceRestartCount += 1;
+    var v = state.voice;
+    if (voiceManualStop || !v || v.scope !== scope || v.status !== 'listening') return;
+    if (voiceRestartCount > VOICE_MAX_RESTARTS) {
+      // 아주 짧게 끊기기를 반복해 무한 재시작이 될 때 — 들린 말이 있으면 적용하고, 없으면 안내한다.
+      var combined = joinSpoken(v.finalText, v.interim);
+      voiceManualStop = true;
+      clearVoiceRecog();
+      listeningScope = null;
+      if (combined) {
+        applyVoiceText(scope, combined);
+      } else {
+        state.voice = {
+          scope: scope, status: 'error', finalText: '', interim: '',
+          error: '음성 인식이 계속 끊겼어요. 마이크를 다시 눌러 말씀해 주세요.', notice: null,
+          result: v.result || null, resultText: v.resultText || '',
+          kbOpen: !!v.kbOpen, kbText: v.kbText || ''
+        };
+        render();
+      }
+      return;
+    }
+    voiceRestartTimer = setTimeout(function () {
+      voiceRestartTimer = null;
+      var cur = state.voice;
+      if (voiceManualStop || !cur || cur.scope !== scope || cur.status !== 'listening') return;
+      try {
+        spawnVoiceRecog(scope, cur.finalText);
+      } catch (e) {
+        scheduleVoiceRestart(scope);
+      }
+    }, VOICE_RESTART_DELAY);
   }
 
   function startVoice(scope) {
@@ -1974,65 +2144,17 @@
       return;
     }
     try {
-      if (recog) { try { recog.abort(); } catch (e0) { /* ignore */ } }
-      recog = new SpeechRec();
-      recog.lang = 'ko-KR';
-      recog.interimResults = true;
-      recog.continuous = false;
-      recog.maxAlternatives = 1;
+      clearVoiceRecog();
+      voiceManualStop = false;
+      voiceRestartCount = 0;
       var prev = state.voice && state.voice.scope === scope ? state.voice : {};
       state.voice = {
-        scope: scope, status: 'listening', interim: '', error: null,
-        result: prev.result || null, kbOpen: !!prev.kbOpen, kbText: prev.kbText || ''
+        scope: scope, status: 'listening', finalText: '', interim: '', error: null, notice: null,
+        result: prev.result || null, resultText: prev.resultText || '',
+        kbOpen: !!prev.kbOpen, kbText: prev.kbText || ''
       };
       listeningScope = scope;
-      recog.onresult = function (ev) {
-        var interim = '', finalText = '';
-        for (var i = ev.resultIndex; i < ev.results.length; i++) {
-          var res = ev.results[i];
-          if (res.isFinal) finalText += res[0].transcript;
-          else interim += res[0].transcript;
-        }
-        if (finalText) {
-          if (state.voice && state.voice.scope === scope) {
-            state.voice.status = 'idle';
-            state.voice.interim = '';
-          }
-          listeningScope = null;
-          applyVoiceText(scope, finalText);
-        } else if (state.voice && state.voice.scope === scope) {
-          state.voice.interim = interim;
-          var subEl = $('.voice-card .voice-sub');
-          if (subEl) subEl.textContent = '“' + interim + '”';
-        }
-      };
-      recog.onerror = function (ev) {
-        var code = ev && ev.error;
-        if (code === 'aborted') {
-          if (state.voice && state.voice.status === 'listening') { state.voice.status = 'idle'; state.voice.interim = ''; render(); }
-          return;
-        }
-        var msg = '음성 입력을 쓰지 못했어요. 아래 칩으로 직접 기록해 주세요.';
-        if (code === 'not-allowed' || code === 'service-not-allowed') msg = '마이크 권한이 꺼져 있어요. 주소창 옆 자물쇠(또는 사이트 설정)에서 마이크를 허용해 주세요.';
-        else if (code === 'no-speech') msg = '소리가 잘 안 들렸어요. 마이크를 다시 눌러 한 번 더 말해 주세요.';
-        else if (code === 'network') msg = '음성 인식에 인터넷 연결이 필요해요(브라우저 음성 인식 기능). 아래 칩으로 직접 기록하거나 “음성 대신 글로 남기기”를 써 주세요.';
-        else if (code === 'audio-capture') msg = '마이크를 찾지 못했어요. 마이크가 연결돼 있는지 확인해 주세요.';
-        if (state.voice && state.voice.scope === scope) {
-          state.voice.status = 'error';
-          state.voice.error = msg;
-          state.voice.interim = '';
-          render();
-        }
-      };
-      recog.onend = function () {
-        listeningScope = null;
-        if (state.voice && state.voice.scope === scope && state.voice.status === 'listening') {
-          state.voice.status = 'idle';
-          state.voice.interim = '';
-          render();
-        }
-      };
-      recog.start();
+      spawnVoiceRecog(scope, '');
       render();
     } catch (e1) {
       state.voice = {
@@ -2052,11 +2174,13 @@
   }
 
   function toggleVoiceKb(scope) {
+    if (state.voice && state.voice.status === 'listening' && state.voice.scope === scope) {
+      stopVoice(true);
+    }
     if (state.voice && state.voice.scope === scope) {
       state.voice.kbOpen = !state.voice.kbOpen;
-      if (state.voice.kbOpen && state.voice.status === 'listening') { stopVoice(true); }
     } else {
-      state.voice = { scope: scope, status: 'idle', kbOpen: true, kbText: '', error: null, result: null };
+      state.voice = { scope: scope, status: 'idle', finalText: '', interim: '', kbOpen: true, kbText: '', error: null, result: null };
     }
     render();
     setTimeout(function () {
@@ -2164,6 +2288,7 @@
         break;
       case 'saveChildInfo': saveChildInfo(); break;
       case 'adultTab':
+        if (state.voice && state.voice.status === 'listening') stopVoice(true);
         state.ui.adultTab = d.tab === 'post' ? 'post' : 'pre';
         saveUi();
         render();
