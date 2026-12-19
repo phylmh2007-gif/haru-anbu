@@ -764,7 +764,7 @@
       '<button type="button" class="save-btn" data-action="saveAdultState">오늘 상태 기록 저장</button>' +
       '<section class="list-card"><h2>최근 기록</h2>' +
       (list.length ? list.map(adultListRow).join('') : '<p class="empty-note">아직 저장한 기록이 없어요. 위에서 고르고 [오늘 상태 기록 저장]을 눌러 보세요.</p>') +
-      '</section>';
+      '</section>' + makerCreditHtml();
   }
 
   function renderAdultPost() {
@@ -792,7 +792,7 @@
       '<button type="button" class="save-btn" data-action="saveAdultPost">약 경과 기록 저장</button>' +
       '<section class="list-card"><h2>진료 후 약 경과 기록</h2>' +
       (list.length ? list.map(adultListRow).join('') : '<p class="empty-note">아직 약 경과 기록이 없어요.</p>') +
-      '</section>';
+      '</section>' + makerCreditHtml();
   }
 
   function renderAdult() {
@@ -959,7 +959,12 @@
       '<section class="card"><label class="field-label" for="childNote">메모 <span class="f-hint">(선택)</span></label>' +
       '<textarea class="textarea" id="childNote" data-model="childNote" maxlength="300" placeholder="예) 물 반 컵 마시고 잠들었어요">' + esc(f.note) + '</textarea></section>' +
       '<button type="button" class="save-btn" data-action="saveChildCheck">오늘 증상·돌봄 기록 저장</button>' +
-      '<section class="list-card"><h2>최근 기록</h2>' + listHtml + '</section>';
+      '<section class="list-card"><h2>최근 기록</h2>' + listHtml + '</section>' + makerCreditHtml();
+  }
+
+  // 입력 화면(성인·아동) 본문 스크롤 맨 아래에 두는 1줄 크레딧. 누르면 i 정보 모달이 열린다.
+  function makerCreditHtml() {
+    return '<button type="button" class="maker-credit" data-action="localInfo">만든 사람 · 박희웅 (희망샘학교)</button>';
   }
 
   /* ───────────── 타임라인 · 요약표 ───────────── */
@@ -1236,19 +1241,24 @@
     var ua = navigator.userAgent || '';
     var standalone = false;
     try { standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) { standalone = false; }
-    var inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|BAND/i.test(ua);
-    var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var isAndroid = /Android/i.test(ua);
+    // 앱 안에 넣은 웹뷰(피클 앱·카톡 등)는 Android WebView 표준 토큰 '; wv)' 또는 'WebView'를 단다.
+    // 일반 삼성 인터넷·크롬·사파리·데스크톱 브라우저 UA에는 이 토큰이 없고,
+    // 홈 화면에 설치한 PWA(standalone)에서는 토큰이 있어도 인앱으로 보지 않는다.
+    var inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|BAND/i.test(ua) ||
+      (isAndroid && /; wv\)|WebView/i.test(ua));
+    if (standalone) inApp = false;
+    var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var isEdge = /Edg\//.test(ua);
     var isSamsung = /SamsungBrowser/i.test(ua);
-    var isChrome = /Chrome\//.test(ua) && !isEdge && !/OPR\/|SamsungBrowser|Whale|Daum/i.test(ua);
+    var isChrome = /Chrome\//.test(ua) && !isEdge && !/OPR\/|SamsungBrowser|Whale|Daum|; wv\)|WebView/i.test(ua);
     var isSafari = /Safari\//.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|OPiOS|Whale|Daum/i.test(ua);
     return { ua: ua, standalone: standalone, inApp: inApp, isIOS: isIOS, isAndroid: isAndroid, isEdge: isEdge, isChrome: isChrome, isSafari: isSafari, isSamsung: isSamsung };
   }
 
   /* ───────────── 인앱 브라우저 자동 안내 배너 ───────────── */
-  /* 카톡·인스타·네이버·라인·밴드·다음 같은 인앱 브라우저에서만 보인다.
-   * 인앱에서는 음성 입력과 홈 화면 설치가 막히므로 크롬·사파리로 열도록 안내한다. */
+  /* 카톡·인스타·네이버·라인·밴드·다음 같은 인앱 브라우저나 Android WebView('; wv)'·'WebView')에서만 보인다.
+   * 인앱에서는 음성 입력과 홈 화면 설치가 막히므로 크롬·삼성 브라우저·사파리로 열도록 안내한다. */
 
   function inappDismissed() {
     try { return sessionStorage.getItem(INAPP_DISMISS_KEY) === '1'; } catch (e) { return false; }
@@ -1284,7 +1294,8 @@
       ? '<a class="inapp-btn inapp-primary" id="inappOpenChrome" href="' + esc(intent) + '" data-action="inappOpenChrome">크롬으로 열기</a>'
       : '';
     return closeBtn +
-      '<p class="inapp-msg"><span class="inapp-tag">인앱 브라우저</span>인앱에서는 음성 입력·홈 화면 설치가 제한돼요. <b>크롬으로 열면</b> 바로 쓸 수 있어요</p>' +
+      '<p class="inapp-msg"><span class="inapp-tag">인앱 브라우저</span>인앱에서는 음성 입력·홈 화면 설치가 제한돼요. <b>크롬이나 삼성 브라우저로 열면</b> 바로 쓸 수 있어요</p>' +
+      '<p class="inapp-how-line">오른쪽 위(⋮) → 다른 브라우저 / 삼성 브라우저에서 열기</p>' +
       '<div class="inapp-actions">' +
       openBtn + copyBtn +
       '</div>';
@@ -1412,11 +1423,11 @@
       var openChromeBtn = intent
         ? '<a class="btn-primary btn-link" id="installOpenChrome" href="' + esc(intent) + '" data-action="inappOpenChrome">크롬으로 열기</a>'
         : '';
-      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 여기서는 바로 설치할 수 없어요. <b>크롬</b>으로 옮겨서 설치해 주세요.</p>' +
+      body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 여기서는 바로 설치할 수 없어요. <b>크롬이나 삼성 브라우저</b>로 옮겨서 설치해 주세요.</p>' +
         installStepsHtml([
-          [1, '아래 <b>[크롬으로 열기]</b> 버튼(또는 오른쪽 위 <b>⋮</b> → <b>‘다른 브라우저로 열기’</b>)', '아래 <b>[크롬으로 열기]</b>를 누르세요. 버튼이 안 되면 화면 오른쪽 위 <b>⋮</b> 메뉴 → <b>‘다른 브라우저로 열기’</b>에서 크롬을 고르세요.'],
-          [2, '크롬이 열리면 오른쪽 위 <b>⋮</b> 메뉴를 누르세요', '크롬 화면 오른쪽 위(주소창 오른쪽)에 있는 세로 점 3개 <b>⋮</b> 아이콘을 누르세요.'],
-          [3, '<b>‘홈 화면에 추가’</b> → <b>‘설치’</b> 탭', '메뉴에서 <b>‘홈 화면에 추가’</b>(또는 <b>‘앱 설치’</b>)를 누르고, 나오는 창에서 <b>‘설치’</b>를 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
+          [1, '아래 <b>[크롬으로 열기]</b> 버튼을 누르거나, 오른쪽 위 <b>⋮</b> 메뉴 → <b>‘다른 브라우저로 열기’</b> / <b>‘삼성 브라우저에서 열기’</b>를 누르세요.', '아래 <b>[크롬으로 열기]</b>를 누르세요. 버튼이 안 되면 화면 오른쪽 위 <b>⋮</b> 메뉴에서 <b>‘다른 브라우저로 열기’</b> 또는 <b>‘삼성 브라우저에서 열기’</b>를 고르세요.'],
+          [2, '크롬·삼성 브라우저가 열리면 오른쪽 위 <b>⋮</b> 메뉴를 누르세요', '크롬은 오른쪽 위(주소창 오른쪽) 세로 점 3개 <b>⋮</b>, 삼성 브라우저는 오른쪽 아래(또는 위) 가로줄 3개 <b>≡</b> 아이콘을 누르세요.'],
+          [3, '<b>‘홈 화면에 추가’</b> → <b>‘설치’</b> 탭', '크롬은 메뉴에서 <b>‘홈 화면에 추가’</b>(또는 <b>‘앱 설치’</b>)를 눌러 <b>‘설치’</b>를 누르고, 삼성 브라우저는 <b>‘현재 페이지 추가’</b> → <b>‘홈 화면’</b>을 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
         ]);
       foot = openChromeBtn + copyBtn + okBtn;
       footClass = 'modal-foot-3';
@@ -1435,7 +1446,8 @@
       body = '<p class="modal-desc">아이폰에서는 <b>Safari</b>로 열어야 홈 화면에 추가할 수 있어요. 아래 순서대로 옮겨 주세요.</p>' + installStepsHtml(steps);
       foot = copyBtn + okBtn;
     } else if (env.isAndroid && env.isSamsung) {
-      body = '<p class="modal-desc">삼성 인터넷에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
+      body = '<p class="modal-desc">삼성 인터넷에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps) +
+        '<p class="modal-note samsung-fallback">삼성 브라우저에서 <b>[설치]</b>가 실패하면 오른쪽 아래 줄 3개(≡) → <b>‘현재 페이지 추가’</b> → <b>‘홈 화면’</b>을 누르면 바로 아이콘이 생겨요.</p>';
       foot = okBtn;
     } else if (env.isAndroid && env.isChrome) {
       body = '<p class="modal-desc">크롬에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
@@ -1453,6 +1465,19 @@
     return sheetHtml('앱처럼 설치하기', body, foot, footClass);
   }
 
+  // i 정보 모달 안의 '만든 사람' 카드 — 실명·소속·소개와 의견을 남길 수 있는 링크 2개.
+  function makerBoxHtml() {
+    return '<div class="maker-box">' +
+      '<div class="maker-head"><span class="maker-ic" aria-hidden="true">✎</span>' +
+      '<div class="maker-id"><b>만든 사람</b><span>박희웅 · 희망샘학교 사회복지사</span></div></div>' +
+      '<p class="maker-msg">일상에서 겪는 작은 불편을 덜어 드리기 위해, 사람들의 편의를 위한 도구를 계속 만들고 싶어 하는 사람입니다.</p>' +
+      '<p class="maker-fb">써 보시고 불편한 점이나 있었으면 하는 기능이 있다면 편하게 피드백을 남겨 주세요.</p>' +
+      '<div class="maker-links">' +
+      '<a href="https://blog.naver.com/phyhyo2001" target="_blank" rel="noopener">블로그에 의견 남기기</a>' +
+      '<a href="https://github.com/phylmh2007-gif/haru-anbu/issues" target="_blank" rel="noopener">GitHub에 의견 남기기</a>' +
+      '</div></div>';
+  }
+
   function localInfoModalHtml() {
     return sheetHtml('기록은 이 폰에만 있어요',
       '<div class="info-list">' +
@@ -1462,6 +1487,7 @@
       '<div class="info-item"><span class="info-ic">4</span><div class="info-tx"><b>브라우저 데이터를 지우면 사라져요</b><span>중요한 기록은 요약표의 [텍스트 복사]로 남겨 두세요. 사진·음성 파일은 저장하지 않아요.</span></div></div>' +
       '<div class="info-item"><span class="info-ic">5</span><div class="info-tx"><b>음성 입력은 브라우저 기능을 빌려 써요</b><span>말한 내용은 글로 바꿔 칸에 넣을 뿐, 앱이 음성을 저장하거나 보내지는 않아요. 브라우저에 따라 음성 인식 처리가 제조사 서버를 거칠 수 있어요.</span></div></div>' +
       '</div>' +
+      makerBoxHtml() +
       '<a class="privacy-link" href="privacy.html">개인정보 처리방침 전문 보기 →</a>' +
       '<p class="modal-note">이 앱은 의학적 진단·해석을 하지 않아요. 응급 상황이면 119 또는 가까운 응급실을 이용해 주세요.</p>',
       '<button type="button" class="btn-soft" data-action="clearAll">기록 전체 지우기</button><button type="button" class="btn-primary" data-action="modalClose">확인</button>');
