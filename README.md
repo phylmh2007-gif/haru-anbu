@@ -89,6 +89,7 @@ python3 -m http.server 8000
   - `sw.js`: `VERSION = 'ha-v1.1.22'`·`?v=1.1.22` 쿼리·`ASSETS`에서 `./assets/tap.mp3` 제거(오디오·`assets/` 항목 없음), `index.html` `?v=1.1.22`(styles.css·app.js), `styles.css` 머리말 `(v1.1.22)`(CSS 변경 없음)
   - `work/haru-anbu-tests/test_full.py`: 기존 v1.1.21 테스트를 `test_full_v1121_backup.py`로 백업하고 v1.1.22 기준으로 갱신 — 오디오 파일 없음, 전환 시 `Audio` 객체 생성 0·재생 이벤트 0, SW 캐시에 mp3 없음, 로드·전환·스와이프 전체에서 오디오 파일 요청 0, `assets/tap.mp3` 로컬 HTTP 404
   - 헤드리스 Chromium(Playwright) **825개 점검 전부 통과**(FAIL 0 · 콘솔 오류 0 · 외부 요청 0 · 404 0): `work/haru-anbu-tests/last_run_v1122.log` — 탭 전환·스와이프 드래그·0.30s 슬라이드·0.24s 스프링백·빠른 튕김·고무줄·세로 손짓·reduced-motion 모두 유지 확인, 오프라인 재로드·전환에서도 무음·오류 0
+  - GitHub Pages 라이브 검증: `index.html`·`app.js`·`styles.css`·`sw.js`·`privacy.html` 로컬↔라이브 SHA-256 전부 일치(`work/haru-anbu-tests/live_check_v1122.log` — index `098b04d4…` · app.js `c59267ad…` · styles.css `6751fd5b…` · sw.js `8d113f08…` · privacy `ad1e4236…`, `assets/tap.mp3`·`assets/swipe.mp3`·`assets/drop.mp3`는 라이브 404), 라이브 Chromium에서 버전 `1.1.22`·`Audio` 객체 0·전환 재생 이벤트 0·`playTapSound` 미노출·`slide-from-right` 전환 동작·SW 캐시 `ha-v1.1.22`(14개, 오디오 0)·오디오 요청 0·외부 요청 0·오류 0 확인(`live_check_v1122_browser.log`)
 
 - **v1.1.21 화면 전환음을 아주 짧은 나무 톡 'Wood Tap'(0.065초 모노)으로 교체 — Soundi UX 사운드 실무 표준 적용**
   - 피드백: v1.1.20 '스윽~' 소리에 이어 "그냥 우리 소리 없애자. 지친다" → UX 디자인 정석(아주 짧은 55~75ms 소리, 클릭·이동에는 짧고 둥근 목재 타격음) 설명 후 "나무톡으로 가자 그래도 안되면 접자 소리는"으로 결정 → **CC0 1.0(퍼블릭 도메인)** 공개 음원 [SFXMint Wooden User Interface Click 56](https://sfxmint.com/sounds/ui-click-56)(`ui-click-56`, Soft UI 팩)으로 교체
