@@ -1,0 +1,24 @@
+/* NanumSquareRound (나눔스퀘어라운드) — SIL Open Font License 1.1 · NAVER Corp. · Sandoll Communications
+ * 로컬 woff2 3종: 400 Regular(247,228B) / 700 Bold(232,072B) / 800 ExtraBold(226,584B) — 합계 705,884B
+ * 전부 이 폴더 안에서 불러와 외부 요청 없이 렌더링한다. 라이선스 원문은 nanum-square-round/OFL.txt */
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(nanum-square-round/NanumSquareRoundR.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(nanum-square-round/NanumSquareRoundB.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(nanum-square-round/NanumSquareRoundEB.woff2) format('woff2');
+}

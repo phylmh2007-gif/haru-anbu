@@ -1,7 +1,7 @@
-/* 하루안부 — app.js (v1.1.7)
+/* 하루안부 — app.js (v1.1.8)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 외부 서버 전송·회원가입·외부 API 호출 없음.
- * v1.1.7 — 성인 ↔ 아동 화면 좌우 스와이프 전환(세로 스크롤·입력칸·모달에서는 동작하지 않음) + 밀려 들어오는 전환 효과
+ * v1.1.8 — 메모를 ' / '로 이어 붙이지 않고 한 줄씩 불릿('• ')으로 쌓는 노트 카드 + 글자 수·비우기, 나눔스퀘어라운드 글씨체
  */
 (function () {
   'use strict';
@@ -387,9 +387,14 @@
   function appendNote(prev, add) {
     var p = String(prev || '').trim();
     var a = String(add || '').trim();
-    if (!p) return a;
     if (!a) return p;
-    return p + ' / ' + a;
+    // 음성·글 입력은 보기 좋게 한 줄에 하나씩 '• ' 불릿으로 쌓는다.
+    var lines = a.split(/\s*\n\s*/).filter(Boolean).map(function (ln) {
+      return /^[•·]/.test(ln) ? ln : '• ' + ln;
+    });
+    var block = lines.join('\n');
+    if (!p) return block;
+    return p + '\n' + block;
   }
   function resolveTimeInput(hm, baseNow) {
     var now = baseNow || new Date();
@@ -694,6 +699,22 @@
       '</div>';
   }
 
+  /* ───────────── 메모 노트 카드 (v1.1.8) ───────────── */
+
+  var NOTE_SVG = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14.5 7.5l2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+
+  function noteCardHtml(o) {
+    var v = String(o.value || '');
+    return '<section class="card note-card">' +
+      '<div class="note-head">' +
+      '<label class="note-label" for="' + o.id + '"><span class="note-label-ic" aria-hidden="true">' + NOTE_SVG + '</span>메모 <span class="f-hint">(선택)</span></label>' +
+      '<div class="note-tools"><span class="note-count" id="' + o.id + 'Count">' + v.length + ' / 300</span>' +
+      '<button type="button" class="note-clear" data-action="clearNote" data-scope="' + o.scope + '">비우기</button></div>' +
+      '</div>' +
+      '<div class="note-paper"><textarea class="textarea note-input" id="' + o.id + '" data-model="' + o.model + '" maxlength="300" placeholder="' + o.placeholder + '">' + esc(v) + '</textarea></div>' +
+      '</section>';
+  }
+
   /* ───────────── 렌더: 성인 ───────────── */
 
   function adultSymChip(sym, set, form) {
@@ -726,22 +747,22 @@
       if (r.cond) main.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
       var sub = [];
       if (r.symptoms.length) sub.push(r.symptoms.join(', '));
-      if (r.note) sub.push(r.note);
       return '<div class="list-row">' +
         '<span class="lr-time"><span class="lr-date">' + fmtMD(d) + '</span>' + fmtHM(d) + '</span>' +
         '<div class="lr-body"><div class="lr-title">' + esc(main.join(' · ') || '메모만 기록') + '</div>' +
-        (sub.length ? '<div class="lr-sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>' +
+        (sub.length ? '<div class="lr-sub">' + esc(sub.join(' · ')) + '</div>' : '') +
+        (r.note ? '<div class="lr-note">' + esc(r.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="lr-del" data-action="delAdultRecord" data-id="' + esc(r.id) + '" aria-label="이 기록 지우기">✕</button></div>';
     }
     var mt = r.medTime ? new Date(r.medTime) : d;
     var sub2 = ['복용 시각 ' + fmtHM(mt) + ' (' + elapsedText(mt.getTime()) + ')'];
     if (r.cond) sub2.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
     if (r.symptoms.length) sub2.push(r.symptoms.join(', '));
-    if (r.note) sub2.push(r.note);
     return '<div class="list-row">' +
       '<span class="lr-time"><span class="lr-date">' + fmtMD(d) + '</span>' + fmtHM(d) + '</span>' +
       '<div class="lr-body"><div class="lr-title">복용: ' + esc(r.medName || '이름 미입력') + '</div>' +
-      '<div class="lr-sub">' + esc(sub2.join(' · ')) + '</div></div>' +
+      '<div class="lr-sub">' + esc(sub2.join(' · ')) + '</div>' +
+      (r.note ? '<div class="lr-note">' + esc(r.note) + '</div>' : '') + '</div>' +
       '<button type="button" class="lr-del" data-action="delAdultRecord" data-id="' + esc(r.id) + '" aria-label="이 기록 지우기">✕</button></div>';
   }
 
@@ -766,8 +787,10 @@
       '<button type="button" class="more-btn" data-action="toggleAdultMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (30종)' : '+ 더보기 (30종)') + '</button></div>' +
       adultSymSections(f.symptoms, 'pre', more) +
       '<p class="hint">' + (more ? '항목을 누르면 바로 선택/해제돼요. 접으려면 오른쪽 위 [접기 ▲]를 누르세요.' : '↕ [+ 더보기]를 누르면 호흡기·소화·통증·기분·피부 항목까지 펼쳐져요.') + '</p></section>' +
-      '<section class="card"><label class="field-label" for="adultNote">메모 <span class="f-hint">(선택)</span></label>' +
-      '<textarea class="textarea" id="adultNote" data-model="adultPreNote" maxlength="300" placeholder="예) 어젯밤 2시에 깨서 다시 못 잤어요">' + esc(f.note) + '</textarea></section>' +
+      noteCardHtml({
+        id: 'adultNote', model: 'adultPreNote', scope: 'adultPre', value: f.note,
+        placeholder: '오늘 몸이 어땠는지 편하게 적어 주세요&#10;예) 어젯밤 2시에 깨서 다시 못 잤어요'
+      }) +
       '<button type="button" class="save-btn" data-action="saveAdultState">오늘 상태 기록 저장</button>' +
       '<section class="list-card"><h2>최근 기록</h2>' +
       (list.length ? list.map(adultListRow).join('') : '<p class="empty-note">아직 저장한 기록이 없어요. 위에서 고르고 [오늘 상태 기록 저장]을 눌러 보세요.</p>') +
@@ -794,8 +817,10 @@
       '<div class="card-head" style="margin-top:12px;margin-bottom:10px"><h2 style="font-size:13.5px">나타난 증상·변화 <small>(여러 개 선택)</small></h2>' +
       '<button type="button" class="more-btn" data-action="toggleAdultMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (30종)' : '+ 더보기 (30종)') + '</button></div>' +
       adultSymSections(f.symptoms, 'post', more) + '</section>' +
-      '<section class="card"><label class="field-label" for="adultPostNote">메모 <span class="f-hint">(선택)</span></label>' +
-      '<textarea class="textarea" id="adultPostNote" data-model="adultPostNote" maxlength="300" placeholder="예) 10시에 약 먹고 30분 뒤 속쓰림이 가라앉았어요">' + esc(f.note) + '</textarea></section>' +
+      noteCardHtml({
+        id: 'adultPostNote', model: 'adultPostNote', scope: 'adultPost', value: f.note,
+        placeholder: '약 먹고 난 뒤 어땠는지 편하게 적어 주세요&#10;예) 10시에 약 먹고 30분 뒤 속쓰림이 가라앉았어요'
+      }) +
       '<button type="button" class="save-btn" data-action="saveAdultPost">약 경과 기록 저장</button>' +
       '<section class="list-card"><h2>진료 후 약 경과 기록</h2>' +
       (list.length ? list.map(adultListRow).join('') : '<p class="empty-note">아직 약 경과 기록이 없어요.</p>') +
@@ -938,7 +963,8 @@
           var d = new Date(e.ts);
           return '<div class="list-row">' +
             '<span class="lr-time"><span class="lr-date">' + fmtMD(d) + '</span>' + fmtHM(d) + '</span>' +
-            '<div class="lr-body"><div class="lr-title">' + esc(e.text) + '</div><div class="lr-sub">' + esc(e.tag === '체크' ? '증상·돌봄' : e.tag) + '</div></div>' +
+            '<div class="lr-body"><div class="lr-title">' + esc(e.text) + '</div><div class="lr-sub">' + esc(e.tag === '체크' ? '증상·돌봄' : e.tag) + '</div>' +
+            (e.note ? '<div class="lr-note">' + esc(e.note) + '</div>' : '') + '</div>' +
             '<button type="button" class="lr-del" data-action="delChildEntry" data-kind="' + e.kind + '" data-id="' + esc(e.id) + '" aria-label="이 기록 지우기">✕</button></div>';
         }).join('')
       : '<p class="empty-note">아직 기록이 없어요. 체온·해열제·증상을 남기면 여기에 시간순으로 쌓여요.</p>';
@@ -963,8 +989,10 @@
       '<button type="button" class="more-btn" data-action="toggleChildMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (18종)' : '+ 더보기 (18종)') + '</button></div>' +
       '<div class="chip-grid">' + primaryHtml + '</div>' + moreHtml +
       '<p class="hint">누르면 배앓이·눈곱·소변 적음·잠투정까지 펼쳐져요. 초록 칩은 돌봄 기록이에요.</p></section>' +
-      '<section class="card"><label class="field-label" for="childNote">메모 <span class="f-hint">(선택)</span></label>' +
-      '<textarea class="textarea" id="childNote" data-model="childNote" maxlength="300" placeholder="예) 물 반 컵 마시고 잠들었어요">' + esc(f.note) + '</textarea></section>' +
+      noteCardHtml({
+        id: 'childNote', model: 'childNote', scope: 'child', value: f.note,
+        placeholder: '우리 아이 오늘 상태를 적어 주세요&#10;예) 물 반 컵 마시고 잠들었어요'
+      }) +
       '<button type="button" class="save-btn" data-action="saveChildCheck">오늘 증상·돌봄 기록 저장</button>' +
       '<section class="list-card"><h2>최근 기록</h2>' + listHtml + '</section>' + makerCreditHtml();
   }
@@ -993,8 +1021,7 @@
       var parts = [];
       if (k.symptoms && k.symptoms.length) parts.push('증상 ' + k.symptoms.join(', '));
       if (k.care && k.care.length) parts.push('돌봄 ' + k.care.join(', '));
-      if (k.note) parts.push(k.note);
-      list.push({ kind: 'check', id: k.id, ts: tsOf(k), tag: '체크', text: parts.join(' · ') || '증상·돌봄 체크' });
+      list.push({ kind: 'check', id: k.id, ts: tsOf(k), tag: '체크', text: parts.join(' · ') || (k.note ? '메모' : '증상·돌봄 체크'), note: k.note || '' });
     });
     list.sort(function (a, b) { return b.ts - a.ts; });
     return list;
@@ -1009,15 +1036,13 @@
         if (r.sleep) parts.push('수면 ' + labelOf(ADULT_SLEEP, r.sleep));
         if (r.cond) parts.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
         if (r.symptoms && r.symptoms.length) parts.push('증상 ' + r.symptoms.join(', '));
-        if (r.note) parts.push(r.note);
-        list.push({ kind: 'record', id: r.id, ts: tsOf(r), tag: '기록', text: parts.join(' · ') || '오늘 상태 기록' });
+        list.push({ kind: 'record', id: r.id, ts: tsOf(r), tag: '기록', text: parts.join(' · ') || (r.note ? '메모' : '오늘 상태 기록'), note: r.note || '' });
       } else {
         var mt = r.medTime ? new Date(r.medTime) : new Date(r.ts);
         var p2 = ['약 ' + (r.medName || '이름 미입력') + ' (' + fmtHM(mt) + ' 복용)'];
         if (r.cond) p2.push('컨디션 ' + labelOf(ADULT_COND, r.cond));
         if (r.symptoms && r.symptoms.length) p2.push('증상 ' + r.symptoms.join(', '));
-        if (r.note) p2.push(r.note);
-        list.push({ kind: 'record', id: r.id, ts: tsOf(r), tag: '약 경과', text: p2.join(' · ') });
+        list.push({ kind: 'record', id: r.id, ts: tsOf(r), tag: '약 경과', text: p2.join(' · ') || '약 경과 기록', note: r.note || '' });
       }
     });
     list.sort(function (a, b) { return b.ts - a.ts; });
@@ -1138,7 +1163,8 @@
       (total
         ? shown.map(function (e) {
             return '<div class="tl-row"><span class="tl-time">' + esc(e.timeLabel) + '</span>' +
-              '<span class="tl-text"><span class="tl-tag ' + e.kind + '">' + esc(e.tag) + '</span>' + esc(e.text) + '</span>' +
+              '<span class="tl-text"><span class="tl-tag ' + e.kind + '">' + esc(e.tag) + '</span>' + esc(e.text) +
+              (e.note ? '\n<span class="tl-note">' + esc(e.note) + '</span>' : '') + '</span>' +
               '<button type="button" class="tl-del" data-action="sumDelete" data-kind="' + e.kind + '" data-id="' + esc(e.id) + '" aria-label="이 기록 지우기">✕</button></div>';
           }).join('') +
           (hasMore
@@ -1168,7 +1194,12 @@
     lines.push('');
     lines.push('[시간순 상세 메모 (최신순)]');
     if (d.entries.length) {
-      d.entries.forEach(function (e) { lines.push('- ' + e.timeLabel + ' [' + e.tag + '] ' + e.text); });
+      d.entries.forEach(function (e) {
+        var line = '- ' + e.timeLabel + ' [' + e.tag + '] ' + e.text;
+        // 여러 줄 메모('• ...' 불릿)는 한 줄로 뭉개지지 않도록 줄을 나눠 그대로 옮긴다.
+        if (e.note) line += '\n  ' + String(e.note).replace(/\n/g, '\n  ');
+        lines.push(line);
+      });
     } else {
       lines.push('(최근 48시간 기록 없음)');
     }
@@ -2412,6 +2443,15 @@
       case 'medLog': openMedLog(d.ing); break;
       case 'saveMedLog': saveMedLog(); break;
       case 'medHistDel': askDeleteMed(d.id); break;
+      case 'clearNote': {
+        var sc = d.scope;
+        if (sc === 'adultPre') state.form.adultPre.note = '';
+        else if (sc === 'adultPost') state.form.adultPost.note = '';
+        else if (sc === 'child') state.form.child.note = '';
+        render();
+        toast('메모를 비웠어요');
+        break;
+      }
       case 'voice': onVoiceTap(d.scope); break;
       case 'voiceStop': stopVoice(); break;
       case 'voiceClear':
@@ -2457,6 +2497,10 @@
     if (!t || !t.dataset) return;
     var model = t.dataset.model;
     if (!model) return;
+    if (model === 'adultPreNote' || model === 'adultPostNote' || model === 'childNote') {
+      var cnt = document.getElementById(t.id + 'Count');
+      if (cnt) cnt.textContent = t.value.length + ' / 300';
+    }
     switch (model) {
       case 'adultPreNote': state.form.adultPre.note = t.value; break;
       case 'adultPostNote': state.form.adultPost.note = t.value; break;
@@ -2595,7 +2639,8 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.7',
+    version: '1.1.8',
+    appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,
     buildSummaryText: function (scope) { return buildSummaryText(scope); },

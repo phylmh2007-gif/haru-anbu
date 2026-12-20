@@ -12,13 +12,14 @@
 | 파일 | 설명 |
 | --- | --- |
 | `index.html` | 앱 셸(헤더·본문·하단 버튼·모달 루트·토스트) |
-| `styles.css` | 모바일 퍼스트(최대폭 480px), 성인 스카이·틸 / 아동 피치·테라코타 / 요약표 민트 테마. 모든 화면이 폰 한 화면(100dvh) 3단 구조(헤더 + 내부 스크롤 본문 + 분리된 하단 바) |
-| `app.js` | 안내 슬라이드, 설치 안내, 인앱 브라우저 자동 안내 배너, 음성 입력 & 한국어 파서, 성인·아동 기록, 요약표(최근 3건 접기·더보기), 텍스트 복사, 저장 로직 |
+| `styles.css` | 모바일 퍼스트(최대폭 480px), 성인 스카이·틸 / 아동 피치·테라코타 / 요약표 민트 테마. 모든 화면이 폰 한 화면(100dvh) 3단 구조(헤더 + 내부 스크롤 본문 + 분리된 하단 바). 나눔스퀘어라운드 400/700/800 굵기 위계, 메모 노트 카드, `color-scheme: light only` |
+| `app.js` | 안내 슬라이드, 설치 안내, 인앱 브라우저 자동 안내 배너, 음성 입력 & 한국어 파서, 성인·아동 기록, 메모 노트 카드(불릿 줄바꿈·글자 수·비우기), 요약표(최근 3건 접기·더보기), 텍스트 복사, 저장 로직 |
 | `manifest.json` | PWA 설치 설정(아이콘·테마 색·standalone) |
 | `sw.js` | 오프라인 캐시 서비스 워커(동일 출처 화면 자산만 캐시) |
 | `privacy.html` | 개인정보 처리방침(서버 저장 없음·로컬 전용 안내) |
 | `icons/icon-192.png`, `icons/icon-512.png` | Pillow로 만든 틸+피치 하트/온도계 앱 아이콘 |
-| `fonts/PretendardVariable.woff2` | 앱 내부에서만 불러오는 한글 글꼴(외부 요청 없음) |
+| `fonts/nanum-square-round.css` | 나눔스퀘어라운드 `@font-face` 3굵기(400 Regular / 700 Bold / 800 ExtraBold) 정의 |
+| `fonts/nanum-square-round/NanumSquareRoundR.woff2`, `NanumSquareRoundB.woff2`, `NanumSquareRoundEB.woff2` | 앱 내부에서만 불러오는 한글 글꼴 3종(합계 705,884B, 외부 요청 없음). SIL Open Font License 1.1 · NAVER Corp. · Sandoll Communications — 라이선스 원문 `OFL.txt`, 받은 곳 `SOURCE.txt` |
 
 ## 실행 · 배포
 
@@ -40,6 +41,7 @@ python3 -m http.server 8000
 - **인앱 브라우저 자동 안내 배너** — 카톡(`KAKAOTALK`)·인스타그램(`Instagram`/`FBAN`/`FBAV`)·라인(`Line/`)·네이버(`NAVER(inapp`)·밴드(`BAND`)·다음(`DaumApps`) 인앱 브라우저 UA와 Android WebView 표준 토큰(`; wv)`·`WebView`)을 인앱으로 감지해 헤더 바로 아래 얇은 배너(`#inappBanner`)가 떠서 음성 입력·홈 화면 설치가 제한된다는 점과 크롬·삼성 브라우저·사파리로 열면 바로 쓸 수 있다는 점을 안내합니다. 홈 화면에 설치한 PWA(`standalone`)에서는 토큰이 있어도 인앱으로 보지 않으며, 일반 크롬·삼성 인터넷·사파리·데스크톱 브라우저 UA에서는 `hidden`입니다. 안드로이드는 `크롬이나 삼성 브라우저로 열면` 문구 + 보조 안내 `오른쪽 위(⋮) → 다른 브라우저 / 삼성 브라우저에서 열기` + `[크롬으로 열기]`(`intent://…;package=com.android.chrome;S.browser_fallback_url=…;end`) + `[주소 복사]`(크롬이 열리지 않으면 잠시 뒤 안내 토스트), iOS는 `오른쪽 위(또는 아래) ··· 메뉴 → Safari로 열기` 안내 + `[주소 복사]`. `✕`를 누르면 이번 세션 동안만 숨기고(`sessionStorage`), 1장 요약표(`.phone.is-summary`)에서는 배너를 숨겨 화면이 밀리지 않습니다.
 - **만든 사람** — 상단 `[i]` 정보 모달의 `.maker-box` 카드에 `만든 사람 · 박희웅 · 희망샘학교 사회복지사`, 소개 문구, 의견을 남길 수 있는 링크 2개(블로그 `https://blog.naver.com/phyhyo2001`, GitHub 이슈 `https://github.com/phylmh2007-gif/haru-anbu/issues`, 모두 새 창·`rel="noopener"`)가 들어 있습니다. 개인 전화번호·메일 주소는 넣지 않습니다. 성인·아동 입력 본문 스크롤 맨 아래에는 1줄 크레딧 `.maker-credit`(`만든 사람 · 박희웅 (희망샘학교)`)이 있어 누르면 같은 `i` 정보 모달이 열리고, 1장 요약표에는 나오지 않습니다.
 - **음성 입력 (`ko-KR`, Web Speech API)** — 마이크 버튼을 누르면 `interimResults = true`로 계속 듣고, 말하는 동안 들린 말이 카드 안에 바로 쌓입니다(`“…”`). 데스크톱 브라우저는 `continuous = true`로 계속 들으며, 안드로이드 크롬·삼성 인터넷 등 모바일은 누적 `results` 중복 버그를 피하려고 `continuous = false`로 두고 브라우저가 침묵·일시정지로 스스로 멈출 때(`onend`·`no-speech`)마다 80ms 뒤 자동으로 다시 듣습니다(사용자가 `[멈추고 적용]`을 누르기 전까지). 모든 플랫폼에서 음성 조각을 합칠 때 `mergeSpoken(a, b)`가 앞부분 누적 덮어쓰기(`“확실히”` → `“확실히 잠을”`), 표기 변화(`37.5도` ↔ `37.5°`), 끝·앞 겹침(`“확실히 잠을”` + `“잠을 자지 못한다”`)을 하나로 합쳐 같은 말이 여러 번 붙지 않게 합니다. 다 말한 뒤 카드 안 `[멈추고 적용]` 버튼(또는 마이크 카드를 한 번 더 탭)을 누르면 그때까지 누적된 말이 메모에 그대로 들어가고, 한국어 파서가 체온(`38.4도`), 해열제 성분(`타이레놀`/`부루펜`/`맥시부펜` 등), 수면 시간(`4시간`, `6~7시간`, `네 시간`, `8시간 이상`), 컨디션, 주요 증상을 찾아 해당 폼·칩에 채웁니다. 결과 칸에는 `들린 말: “…”`로 변환된 문장과 찾은 태그를 함께 보여 주며, 들린 말이 없으면 `들린 말이 없어요. 다시 눌러 말씀해 주세요.`라고 안내합니다. 마이크 권한 거부(`not-allowed`) 등 치명 오류 때도 이미 들린 말은 텍스트로 적용합니다. 미지원 브라우저에서는 안내 문구와 함께 **"음성 대신 글로 남기기"** 입력칸(같은 파서 사용)을 자동으로 엽니다.
+- **메모 노트 카드 (v1.1.8)** — 성인 진료 전(`#adultNote`)·약 경과(`#adultPostNote`)·아동(`#childNote`) 메모를 따뜻한 노트 페이퍼 카드(`.note-card`/`.note-paper`/`.note-input`)로 바꿨습니다. 라벨 줄에 연필 아이콘 + `메모 (선택)` + 글자 수(`N / 300`) + `비우기` 버튼(`data-action="clearNote"`), 왼쪽 4px 포인트 바·옅은 줄결·포커스 링, 두 줄 예시 플레이스홀더, 입력칸 15px·줄간격 1.72. 음성·글 입력이 들어올 때마다 `appendNote()`가 `' / '` 대신 한 줄에 하나씩 `• ` 불릿으로 쌓고(`• 첫 줄\n• 둘째 줄`), 최근 기록 목록은 메모를 별도 `.lr-note` 블록(`white-space: pre-line`)으로 보여 줍니다. 1장 요약표 `.tl-text`도 `white-space: pre-line`이라 불릿 줄바꿈이 그대로 보이고, `[텍스트 복사]`는 메모를 아랫줄에 들여쓰기해 옮깁니다. 모바일 브라우저 다크 모드 자동 반전은 `<meta name="color-scheme" content="light only">` + `:root { color-scheme: light only; }`로 막았습니다.
 - **성인 탭**
   - 고정 메모(복용약·알레르기) 편집 → 헤더에 항상 표시
   - 어젯밤 수면 `3시간 이하 · 4~5시간 · 6~7시간 · 8시간 이상`, 컨디션 5단계 `매우나쁨~좋음`
@@ -70,9 +72,19 @@ python3 -m http.server 8000
 
 - **음성 인식의 처리 위치**: 앱은 음성 파일을 저장·전송하지 않지만, Web Speech API는 브라우저가 제공하는 기능이라 브라우저·OS에 따라 음성 처리가 제조사 서버를 거칠 수 있습니다. 이 내용은 앱 안 `[i] 내 폰만 저장` 안내와 `privacy.html`에 적어 두었습니다.
 - **데이터 삭제**: 브라우저 데이터를 지우면 기록도 사라집니다. 중요한 기록은 요약표의 `[텍스트 복사]`를 안내 문구로 남겨 두도록 했습니다. 앱 안 `[i] → [기록 전체 지우기]`로도 전체 삭제가 가능합니다.
-- **PWA 버전**: 자산을 고칠 때는 `index.html`의 `?v=1.1.7` 쿼리와 `sw.js`의 `VERSION`·`ASSETS`를 함께 올리세요.
+- **PWA 버전**: 자산을 고칠 때는 `index.html`의 `?v=1.1.8` 쿼리와 `sw.js`의 `VERSION`·`ASSETS`를 함께 올리세요.
 
 ## 검증 기록 (2026-12-20)
+
+- **나눔스퀘어라운드 · 메모 노트 카드 · 다크 모드 보호 (v1.1.8)**
+  - 글씨체: `fonts/nanum-square-round/` woff2 3종(400 Regular 247,228B / 700 Bold 232,072B / 800 ExtraBold 226,584B, 합계 705,884B) + `fonts/nanum-square-round.css` 를 로컬에서 불러옴(SIL OFL 1.1 · NAVER Corp. · Sandoll Communications, `OFL.txt`·`SOURCE.txt` 동봉). `styles.css`의 Pretendard `@font-face`와 `fonts/PretendardVariable.woff2` 제거, `privacy.html`도 같은 로컬 글꼴 링크로 교체. `--font: "NanumSquareRound", …` 전 화면 적용, 실제 굵기 400/700/800 위계(본문 400 · 칩·라벨 700 진한 잉크 `#18313a` · 제목·버튼 800, 합성 굵기 없음)
+  - 메모 노트 카드: `noteCardHtml()` — 연필 아이콘 + `메모 (선택)` + 글자 수(`N / 300`) + `비우기` 버튼(`data-action="clearNote"`, `data-scope` adultPre/adultPost/child). `.note-paper` 왼쪽 4px 포인트 바(성인 `#d9a465` / 아동 `#ec9878`), 옅은 줄결, 입력칸 15px·줄간격 1.72, 두 줄 예시 플레이스홀더(`&#10;`), 입력할 때마다 `#adultNoteCount`·`#adultPostNoteCount`·`#childNoteCount` 갱신
+  - `appendNote(prev, add)`: `' / '` 대신 줄마다 `'• '` 불릿으로 쌓음(`• 첫 줄\n• 둘째 줄`). 이미 `•`·`·`로 시작하는 줄은 그대로, 여러 줄 입력은 줄별 불릿, 기존 저장 데이터의 `' / '`는 그대로 보존. 최근 기록 목록은 메모를 별도 `.lr-note`(`white-space: pre-line`)로 분리
+  - 1장 요약표: `childEntries`/`adultEntries`가 메모를 `note`로 분리해 `.tl-text`에 `\n` + `.tl-note`(굵기 400)로 표시(`white-space: pre-line`), 기본 접힘 2줄 클램프 유지·펼침에서 전체 불릿 표시. `buildSummaryText()`는 `- 시각 [태그] 사실` 아랫줄에 `  • 메모…`로 들여쓰기해 복사(`· • `처럼 뭉개지 않음)
+  - 다크 모드 보호: `<meta name="color-scheme" content="light only" />` + `:root { color-scheme: light only; }`(index.html·privacy.html). `prefers-color-scheme: dark`에서도 `#phone` 배경 `rgb(244, 249, 252)` 유지
+  - 서비스 워커 캐시 `ha-v1.1.8`, `ASSETS`에 `fonts/nanum-square-round.css` + woff2 3종 + `OFL.txt`·`SOURCE.txt` 포함(누락 0), `index.html` 자산 쿼리 `?v=1.1.8`, `app.js` 머리말·`window.HaruAnbu.version = '1.1.8'`·`window.HaruAnbu.appendNote` 노출
+  - 헤드리스 Chromium(Playwright) **523개 점검 전부 통과**(기존 v1.1.7 466개 중 바뀐 동작·버전·글꼴 기대값 갱신 + 신규 v1.1.8 57개): `document.fonts.check` 400/700/800 로드, 주요 셀렉터 전부 NanumSquareRound 400/700/800, woff2 3종 실요청, 글자 수 `38 / 300`·`40 / 300`·`0 / 300`, `비우기` 동작, `appendNote` 불릿 누적(단위 + 음성/글 입력 2회), 요약표 여러 줄 표시·복사·390×844 한 화면 유지, 다크 모드 선호에서도 밝은 테마, 콘솔 오류 0·외부 요청 0·404 0
+  - 스크린샷: `work/haru-anbu-tests/screenshots/v_v118_adult.png`(성인 메모 노트 카드 38 / 300), `v_v118_child.png`(아동 메모 노트 카드 40 / 300)
 
 - **성인·아동 좌우 스와이프 전환 (v1.1.7)**
   - `<main id="appMain">`에 `touchstart`·`touchend`·`touchcancel`(passive) 핸들러 추가. `state.view`가 `adult` 또는 `child`이고 모달·첫 안내가 닫혀 있을 때만 시작하며, `<input>`·`<textarea>`·`<select>`·`contenteditable` 안에서 시작한 손짓은 무시

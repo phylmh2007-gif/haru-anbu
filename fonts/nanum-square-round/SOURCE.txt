@@ -1,0 +1,6 @@
+배포처: 네이버 한글한글 아름답게 공식 웹폰트 CDN
+  https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundR.woff2
+  https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundB.woff2
+  https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareRound/NanumSquareRoundEB.woff2
+받은 날: 2026-12-20
+내부 메타데이터: family NanumSquareRound Regular/Bold/ExtraBold · usWeightClass 400/700/800 · glyphs 15,545 · NAVER Corporation · Version 1.000

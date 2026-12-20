@@ -1,19 +1,13 @@
-/* 하루안부 — styles.css
+/* 하루안부 — styles.css (v1.1.8)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
+ * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
+ *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.8 — 메모 노트 카드(불릿 줄바꿈·글자 수·비우기), 모바일 다크 모드 자동 반전 방지(color-scheme: light only)
  */
 
-@font-face {
-  font-family: "Pretendard Variable";
-  src: url("fonts/PretendardVariable.woff2") format("woff2-variations"),
-    url("fonts/PretendardVariable.woff2") format("woff2");
-  font-weight: 45 920;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
-  color-scheme: light;
-  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+  color-scheme: light only;
+  --font: "NanumSquareRound", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
     "Noto Sans KR", "Malgun Gothic", "맑은 고딕", sans-serif;
 }
 
@@ -30,6 +24,8 @@ body {
 
 body {
   font-family: var(--font);
+  font-weight: 400;
+  letter-spacing: 0;
   background: #ede8e2;
   color: #18313d;
   min-height: 100dvh;
@@ -2836,6 +2832,332 @@ a:focus-visible {
   text-align: center;
   z-index: 999;
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   v1.1.8 시안 반영 — 나눔스퀘어라운드 굵기 위계 · 메모 노트 카드
+   (work/haru-anbu-design/app/warm-theme.css 를 styles.css 에 병합)
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 헤더 ── */
+.brand { font-weight: 800; font-size: 23px; letter-spacing: -0.2px; }
+.brand.child-brand { font-size: 20px; letter-spacing: -0.2px; }
+.hdr-pill { font-weight: 400; font-size: 12px; }
+.hdr-pill.hdr-i { font-weight: 800; }
+.seg-btn { font-weight: 400; font-size: 14px; color: rgba(255, 255, 255, 0.92); }
+.seg-btn[aria-selected="true"] { font-weight: 800; }
+.memo-line { font-weight: 400; font-size: 13px; }
+.memo-line .memo-tag { font-weight: 700; opacity: 0.9; }
+
+/* ── 탭 · 카드 제목 ── */
+.subtab { font-weight: 700; font-size: 14.5px; letter-spacing: -0.1px; }
+.card { border-radius: 22px; box-shadow: 0 4px 14px rgba(30, 60, 72, 0.05); }
+.card h2 { font-weight: 800; font-size: 15.5px; letter-spacing: -0.2px; line-height: 1.4; }
+.card h2 small { font-weight: 400; font-size: 12.5px; }
+.more-btn { font-weight: 700; font-size: 12px; }
+
+/* ── 증상·상태 칩: 700으로 힘 있게, 선택하면 800 ── */
+.chip {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.1px;
+  color: #18313a;
+}
+.chip-row .chip { font-weight: 700; font-size: 13px; color: #18313a; }
+.chip.sel-strong,
+.chip.sel-sym,
+.chip.sel-care,
+.chip-row .chip.sel-strong,
+.chip-row .chip.sel-sym,
+.chip-row .chip.sel-care { font-weight: 800; }
+.chip-add { font-weight: 700; }
+.group-label { font-weight: 700; font-size: 12px; }
+.hint { font-weight: 400; font-size: 12px; line-height: 1.6; }
+
+/* ── 음성 카드 ── */
+.voice-title { font-weight: 800; font-size: 16px; letter-spacing: -0.2px; }
+.voice-sub { font-weight: 400; font-size: 12.5px; line-height: 1.5; }
+.voice-msg { font-weight: 400; font-size: 12.5px; }
+.vr-head { font-weight: 700; font-size: 12px; }
+.vr-said { font-weight: 400; font-size: 13px; }
+.vr-tag { font-weight: 400; font-size: 12.5px; }
+.vr-note { font-weight: 400; font-size: 12px; line-height: 1.55; }
+.vr-btn { font-weight: 700; font-size: 12.5px; }
+.link-btn { font-weight: 700; font-size: 12px; }
+.kb-input { font-size: 14px; font-weight: 400; }
+.kb-btn { font-weight: 700; font-size: 13.5px; }
+
+/* ── 입력 · 저장 ── */
+.field-label { font-weight: 700; font-size: 12.5px; }
+.field-label .f-hint,
+.field .f-hint { font-weight: 400; font-size: 12px; opacity: 0.95; }
+.textarea,
+.text-input { font-size: 15px; line-height: 1.6; font-weight: 400; }
+.save-btn { font-weight: 800; font-size: 16px; letter-spacing: -0.1px; }
+
+/* ── 최근 기록 ── */
+.list-card h2 { font-weight: 800; font-size: 14.5px; }
+.lr-time { font-weight: 400; font-size: 12px; }
+.lr-title { font-weight: 700; font-size: 13.5px; line-height: 1.55; }
+.lr-sub { font-weight: 400; font-size: 12.5px; line-height: 1.55; white-space: pre-line; }
+.lr-note {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--accent-softer);
+  border: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--sub);
+  white-space: pre-line;
+  word-break: keep-all;
+}
+.empty-note { font-weight: 400; font-size: 13px; line-height: 1.6; }
+
+/* ── 아동 체온·해열제 ── */
+.graph-title { font-weight: 700; font-size: 14px; }
+.graph-max { font-weight: 400; }
+.temp-big { font-weight: 800; font-size: 27px; letter-spacing: -0.4px; }
+.temp-trend { font-weight: 400; }
+.temp-input { font-size: 19px; font-weight: 800; }
+.temp-unit { font-weight: 400; }
+.temp-save { font-weight: 700; font-size: 14px; }
+.step-btn { font-weight: 800; }
+.temp-time { font-weight: 400; }
+.temp-time input[type="time"] { font-weight: 400; }
+
+.med-name { font-weight: 700; font-size: 13.5px; letter-spacing: -0.1px; }
+.med-name small { font-weight: 400; }
+.med-time { font-weight: 700; }
+.med-ago { font-weight: 400; }
+.med-none { font-weight: 400; }
+.med-btn { font-weight: 700; font-size: 12px; }
+
+.child-strip { font-weight: 400; font-size: 12.5px; }
+.child-strip .cs-text b { font-weight: 700; }
+.child-strip button { font-weight: 700; }
+
+.bottom-bar .cta { font-weight: 800; font-size: 16.5px; letter-spacing: -0.1px; }
+
+/* ── 요약표 · 안내 · 모달 ── */
+.sum-title { font-weight: 800; letter-spacing: -0.2px; }
+.sum-badge { font-weight: 400; }
+.sum-sub { font-weight: 400; }
+.sum-info-line { font-weight: 700; }
+.t-label { font-weight: 400; }
+.t-val { font-weight: 700; }
+.tl-text { font-weight: 400; font-size: 13px; line-height: 1.5; }
+.tl-tag { font-weight: 700; }
+.timeline-head { font-weight: 700; }
+.tl-toggle { font-weight: 700; }
+.sum-disclaimer { font-weight: 400; }
+.sum-actions .btn-ghost,
+.sum-actions .btn-main { font-weight: 700; }
+
+.modal-head h2 { font-weight: 800; }
+.modal-desc { font-weight: 400; }
+.modal-note { font-weight: 400; }
+.field > label { font-weight: 700; }
+.btn-primary,
+.btn-soft,
+.btn-danger { font-weight: 700; }
+.info-tx > b { font-weight: 700; }
+.info-tx > span { font-weight: 400; }
+.maker-credit { font-weight: 400; }
+.maker-id b,
+.maker-id span { font-weight: 700; }
+.maker-msg { font-weight: 400; }
+
+.onb-brand { font-weight: 800; }
+.onb-skip { font-weight: 400; }
+.onb-badge { font-weight: 400; }
+.onb-h { font-weight: 800; letter-spacing: -0.2px; }
+.onb-num span { font-weight: 700; }
+.onb-card-t { font-weight: 700; }
+.onb-card p { font-weight: 400; }
+.onb-check { font-weight: 400; }
+.onb-next { font-weight: 800; font-size: 16px; letter-spacing: -0.1px; }
+.toast { font-weight: 400; font-size: 13.5px; }
+
+/* ───────────── 메모 노트 카드 (v1.1.8) ───────────── */
+
+.phone[data-theme="adult"] {
+  --note-paper: linear-gradient(180deg, #fffdf8 0%, #fdf5e8 100%);
+  --note-line: #ecdbc0;
+  --note-bar: #d9a465;
+  --note-rule: rgba(217, 164, 101, 0.2);
+  --note-ph: #9e9c93;
+  --note-clear-ink: #7d6a4f;
+}
+
+.phone[data-theme="child"] {
+  --note-paper: linear-gradient(180deg, #fffdf9 0%, #fff3e5 100%);
+  --note-line: #f2dcc6;
+  --note-bar: #ec9878;
+  --note-rule: rgba(236, 152, 120, 0.22);
+  --note-ph: #b59d8e;
+  --note-clear-ink: #93614d;
+}
+
+.note-card {
+  padding: 13px 14px 14px;
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.note-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.1px;
+  line-height: 1.2;
+}
+
+.note-label-ic {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-ink, var(--accent));
+  flex-shrink: 0;
+}
+
+.note-label-ic svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+
+.note-label .f-hint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.note-count {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-clear {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--sub);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.note-clear:active {
+  background: var(--accent-soft);
+}
+
+.note-paper {
+  position: relative;
+  border-radius: 16px;
+  border: 1.5px solid var(--note-line);
+  background: var(--note-paper);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 2px 8px rgba(120, 96, 60, 0.06);
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.note-paper::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--note-bar);
+  opacity: 0.9;
+}
+
+.note-paper:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 2px 8px rgba(120, 96, 60, 0.06);
+}
+
+.note-input {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 24.8px,
+    var(--note-rule) 24.8px,
+    var(--note-rule) 25.8px
+  );
+  background-position: 0 12px;
+  background-attachment: local;
+  box-shadow: none;
+  padding: 12px 14px 12px 18px;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.72;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink);
+  min-height: 94px;
+  resize: none;
+}
+
+.note-input:focus,
+.note-input:focus-visible {
+  outline: none;
+}
+
+.note-input::placeholder {
+  color: var(--note-ph);
+  opacity: 1;
+  font-size: 14px;
+  line-height: 1.72;
+}
+
+/* ───────────── 1장 요약표: 여러 줄 메모 표시 (v1.1.8) ───────────── */
+/* 메모의 '\n• ...' 불릿 줄바꿈이 한 줄로 뭉개지지 않고 그대로 줄을 나눠 보이게 한다. */
+
+.tl-text {
+  white-space: pre-line;
+}
+
+.tl-note {
+  font-weight: 400;
+  color: #3d5a56;
+}
+
+.timeline.expanded .tl-note {
+  line-height: 1.55;
+}
+
 
 /* 작은 화면 보정 */
 @media (max-width: 380px) {

@@ -1,19 +1,24 @@
 /* 하루안부 — 오프라인 캐시 서비스 워커
  * 앱 화면(HTML/CSS/JS/아이콘/폰트)만 캐시합니다. 외부 요청·분석 도구는 쓰지 않습니다.
  */
-const VERSION = 'ha-v1.1.7';
+const VERSION = 'ha-v1.1.8';
 const CACHE = VERSION;
 
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=1.1.7',
-  './app.js?v=1.1.7',
+  './styles.css?v=1.1.8',
+  './app.js?v=1.1.8',
   './manifest.json',
   './privacy.html',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './fonts/PretendardVariable.woff2'
+  './fonts/nanum-square-round.css',
+  './fonts/nanum-square-round/NanumSquareRoundR.woff2',
+  './fonts/nanum-square-round/NanumSquareRoundB.woff2',
+  './fonts/nanum-square-round/NanumSquareRoundEB.woff2',
+  './fonts/nanum-square-round/OFL.txt',
+  './fonts/nanum-square-round/SOURCE.txt'
 ];
 
 self.addEventListener('install', (event) => {
