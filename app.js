@@ -1,6 +1,7 @@
-/* 하루안부 — app.js
+/* 하루안부 — app.js (v1.1.6)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 외부 서버 전송·회원가입·외부 API 호출 없음.
+ * v1.1.6 — 안드로이드·삼성 인터넷 음성 인식 중복 단어 제거(mergeSpoken · 모바일 continuous=false)
  */
 (function () {
   'use strict';
@@ -619,7 +620,7 @@
   function voiceCardHtml(scope, opts) {
     var v = state.voice && state.voice.scope === scope ? state.voice : null;
     var listening = !!(v && v.status === 'listening');
-    var live = listening ? joinSpoken(v.finalText, v.interim) : '';
+    var live = listening ? mergeSpoken(v.finalText, v.interim) : '';
     var sub = listening
       ? (live ? '“' + esc(live) + '”' : '듣고 있어요… 말씀해 주세요')
       : opts.placeholder;
@@ -1912,22 +1913,72 @@
 
   /* ───────────── 동작: 음성 ───────────── */
 
-  // 음성 인식은 continuous 모드로 켜 두고, 사용자가 [멈추고 적용]을 누를 때만 멈춘다.
-  // 안드로이드 크롬·삼성 인터넷은 잠깐 쉬면 onend를 스스로 부르므로, 사용자가 멈춘 게 아니면
-  // 그때까지 들은 말(finalText + interim)을 버리지 않고 이어서 다시 듣는다.
+  // 음성 인식은 사용자가 [멈추고 적용]을 누를 때만 멈춘다.
+  // 데스크톱 브라우저는 continuous = true로 계속 듣는다.
+  // 안드로이드 크롬·삼성 인터넷은 continuous = true일 때 results를 앞부분부터 누적해서 다시 보내
+  // 같은 말이 여러 번 붙으므로, 모바일은 continuous = false로 두고 브라우저가 onend를 부를 때마다
+  // 사용자가 멈추지 않았으면 곧바로 다시 시작해 계속 듣는다.
   var voiceManualStop = false;
   var voiceRestartTimer = null;
   var voiceRestartCount = 0;
   var VOICE_MAX_RESTARTS = 24;
   var VOICE_RESTART_DELAY = 180;
+  var VOICE_RESTART_DELAY_MOBILE = 80;
+  var voiceMobileMode = false;
 
-  function joinSpoken() {
-    var parts = [];
-    for (var i = 0; i < arguments.length; i++) {
-      var s = String(arguments[i] == null ? '' : arguments[i]).trim();
-      if (s) parts.push(s);
+  // 음성 조각 비교용 정규화: 공백은 무시하고, 숫자 뒤 '도'/'℃'/'º'는 '°'로 맞춰 비교한다.
+  // (삼성 인터넷은 같은 말을 "37.5도" → "37.5°"처럼 표기만 바꿔 다시 보내기도 한다.)
+  // map[i]는 정규화 문자열 i번째 글자가 원래 문자열에서 있던 위치다.
+  function speechNormChars(s) {
+    var src = String(s == null ? '' : s).trim();
+    var chars = [], map = [];
+    for (var i = 0; i < src.length; i++) {
+      var ch = src.charAt(i);
+      if (/\s/.test(ch)) continue;
+      if (ch === '도' || ch === '℃' || ch === 'º') {
+        var p = i - 1;
+        while (p >= 0 && /\s/.test(src.charAt(p))) p--;
+        var prev = p >= 0 ? src.charAt(p) : '';
+        if (prev >= '0' && prev <= '9') ch = '°';
+      }
+      chars.push(ch.toLowerCase());
+      map.push(i);
     }
-    return parts.join(' ');
+    return { text: chars.join(''), map: map, src: src };
+  }
+
+  // 두 음성 조각 a(이미 쌓인 말)와 b(새로 온 말)를 같은 말이 겹치지 않게 하나로 합친다.
+  // 1) b가 a로 시작하면(누적 덮어쓰기) b가 더 최신 문장이다 → b
+  // 2) a 안에 이미 b가 들어 있으면(같은 말의 짧은 조각이 뒤늦게 옴) → a
+  // 3) a의 끝과 b의 앞이 겹치면 겹친 부분을 한 번만 남기고 잇는다.
+  //    (단어 경계가 맞거나 글자 2개 이상 겹칠 때만 겹침으로 본다)
+  // '많이 많이'처럼 한 조각 안의 의도된 반복은 건드리지 않는다.
+  function mergeSpoken(a, b) {
+    a = String(a == null ? '' : a).trim();
+    b = String(b == null ? '' : b).trim();
+    if (!a) return b;
+    if (!b) return a;
+    var na = speechNormChars(a), nb = speechNormChars(b);
+    var aq = na.text, bq = nb.text;
+    if (!aq) return b;
+    if (!bq) return a;
+    if (aq === bq) return b;
+    if (bq.indexOf(aq) === 0) return b;
+    if (aq.indexOf(bq) === 0) return a;
+    if (aq.length > bq.length && aq.slice(aq.length - bq.length) === bq) return a;
+    var max = Math.min(aq.length, bq.length);
+    for (var len = max; len >= 1; len--) {
+      if (aq.slice(aq.length - len) !== bq.slice(0, len)) continue;
+      var aStart = na.map[aq.length - len];
+      var bCut = len < bq.length ? nb.map[len] : b.length;
+      var aWordOk = aStart === 0 || /\s/.test(a.charAt(aStart - 1));
+      var bFull = len === bq.length;
+      var bWordOk = bFull || /\s/.test(b.charAt(bCut - 1));
+      if (len < 2 && !(aWordOk && bWordOk)) continue;
+      var rest = bFull ? '' : b.slice(bCut).trim();
+      return rest ? (a + ' ' + rest) : a;
+    }
+    return a + ' ' + b;
   }
 
   function clearVoiceRecog() {
@@ -1943,7 +1994,7 @@
   function updateVoiceLive(scope) {
     var v = state.voice;
     if (!v || v.scope !== scope || v.status !== 'listening') return;
-    var live = joinSpoken(v.finalText, v.interim);
+    var live = mergeSpoken(v.finalText, v.interim);
     var cards = document.querySelectorAll('.voice-card');
     for (var i = 0; i < cards.length; i++) {
       if (cards[i].getAttribute('data-scope') !== scope) continue;
@@ -1960,7 +2011,7 @@
     clearVoiceRecog();
     listeningScope = null;
     if (!wasListening || !scope) { if (!silent) render(); return; }
-    var combined = joinSpoken(v.finalText, v.interim);
+    var combined = mergeSpoken(v.finalText, v.interim);
     if (!combined) {
       state.voice = {
         scope: scope, status: 'idle', finalText: '', interim: '', error: null,
@@ -2033,9 +2084,13 @@
   function spawnVoiceRecog(scope, baseFinal) {
     var r = new SpeechRec();
     recog = r;
+    var env = detectEnv();
+    // 안드로이드·삼성 인터넷·모바일은 continuous = false로 두어 누적 results 버그를 피하고,
+    // onend에서 자동 재시작으로 [멈추고 적용] 전까지 계속 듣는다. 데스크톱은 continuous = true 유지.
+    voiceMobileMode = !!(env.isAndroid || env.isSamsung || env.isIOS || /Mobile/i.test(env.ua || ''));
     r.lang = 'ko-KR';
     r.interimResults = true;
-    r.continuous = true;
+    r.continuous = !voiceMobileMode;
     r.maxAlternatives = 1;
     r.onstart = function () { /* 시작되면 onresult에서 재시작 실패 횟수를 초기화한다 */ };
     r.onresult = function (ev) {
@@ -2048,10 +2103,10 @@
         var res = results[i];
         var txt = res && res[0] && res[0].transcript ? String(res[0].transcript) : '';
         if (!txt) continue;
-        if (res.isFinal) sessFinal += txt;
-        else interim += txt;
+        if (res.isFinal) sessFinal = mergeSpoken(sessFinal, txt);
+        else interim = mergeSpoken(interim, txt);
       }
-      v.finalText = joinSpoken(baseFinal, sessFinal);
+      v.finalText = mergeSpoken(baseFinal, sessFinal);
       v.interim = interim.trim();
       if (v.finalText || v.interim) voiceRestartCount = 0;
       updateVoiceLive(scope);
@@ -2068,7 +2123,7 @@
       else if (code === 'audio-capture') msg = '마이크를 찾지 못했어요. 마이크가 연결돼 있는지 확인해 주세요.';
       var v = state.voice;
       if (!v || v.scope !== scope || v.status !== 'listening') return;
-      var combined = joinSpoken(v.finalText, v.interim);
+      var combined = mergeSpoken(v.finalText, v.interim);
       voiceManualStop = true;
       clearVoiceRecog();
       listeningScope = null;
@@ -2090,7 +2145,7 @@
       var v = state.voice;
       if (!v || v.scope !== scope || v.status !== 'listening') return;
       // 브라우저가 침묵/일시정지로 스스로 멈췄을 때는 지금까지 들린 말을 버리지 않고 확정으로 옮겨 두고 다시 듣는다.
-      v.finalText = joinSpoken(v.finalText, v.interim);
+      v.finalText = mergeSpoken(v.finalText, v.interim);
       v.interim = '';
       updateVoiceLive(scope);
       scheduleVoiceRestart(scope);
@@ -2105,7 +2160,7 @@
     if (voiceManualStop || !v || v.scope !== scope || v.status !== 'listening') return;
     if (voiceRestartCount > VOICE_MAX_RESTARTS) {
       // 아주 짧게 끊기기를 반복해 무한 재시작이 될 때 — 들린 말이 있으면 적용하고, 없으면 안내한다.
-      var combined = joinSpoken(v.finalText, v.interim);
+      var combined = mergeSpoken(v.finalText, v.interim);
       voiceManualStop = true;
       clearVoiceRecog();
       listeningScope = null;
@@ -2131,7 +2186,7 @@
       } catch (e) {
         scheduleVoiceRestart(scope);
       }
-    }, VOICE_RESTART_DELAY);
+    }, voiceMobileMode ? VOICE_RESTART_DELAY_MOBILE : VOICE_RESTART_DELAY);
   }
 
   function startVoice(scope) {
@@ -2465,7 +2520,9 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
+    version: '1.1.6',
     parseKoreanNote: parseKoreanNote,
+    mergeSpoken: mergeSpoken,
     buildSummaryText: function (scope) { return buildSummaryText(scope); },
     storageKeys: STORAGE_KEYS
   };
