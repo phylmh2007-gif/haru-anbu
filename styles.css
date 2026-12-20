@@ -1,7 +1,8 @@
-/* 하루안부 — styles.css (v1.1.20)
+/* 하루안부 — styles.css (v1.1.21)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.21 — CSS 변경 없음(화면 전환음을 아주 짧은 나무 톡 'Wood Tap' assets/tap.mp3로 교체 — app.js·sw.js 변경분과 함께 배포, 스와이프 드래그·슬라이드·스프링백 스타일은 그대로)
  * v1.1.20 — CSS 변경 없음(화면 전환음을 CC0 1.0 종이/스와이프 '스윽~' 후시 assets/swipe.mp3로 교체 — app.js·sw.js 변경분과 함께 배포)
  * v1.1.19 — CSS 변경 없음(화면 전환음을 CC0 1.0 자연 입체 물방울 '퐁' 음원 assets/drop.mp3로 교체 — app.js·sw.js 변경분과 함께 배포)
  * v1.1.18 — CSS 변경 없음(물방울 '퐁당' 소리 고음 완화·포근한 중저음 재합성 — assets/drop.mp3·app.js·sw.js 변경분과 함께 배포)
