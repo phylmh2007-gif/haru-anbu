@@ -1,7 +1,7 @@
-/* 하루안부 — app.js (v1.1.8)
+/* 하루안부 — app.js (v1.1.9)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 외부 서버 전송·회원가입·외부 API 호출 없음.
- * v1.1.8 — 메모를 ' / '로 이어 붙이지 않고 한 줄씩 불릿('• ')으로 쌓는 노트 카드 + 글자 수·비우기, 나눔스퀘어라운드 글씨체
+ * v1.1.9 — 손끝을 따라오는 축 고정 실시간 스와이프 드래그·스프링백·0.30s 부드러운 전환, 화면 전환 효과음(Web Audio API 합성)
  */
 (function () {
   'use strict';
@@ -1653,7 +1653,46 @@
     slideAnimTimer = setTimeout(function () {
       main.classList.remove('slide-from-left', 'slide-from-right');
       slideAnimTimer = null;
-    }, 320);
+    }, SWIPE_SLIDE_MS + 60);
+  }
+
+  /* ───────────── 화면 전환 효과음 (Web Audio API 합성 · 외부 파일 없음) ───────────── */
+
+  // 성인 ↔ 아동을 옮길 때 귀에 거슬리지 않는 아주 짧고 부드러운 소리(약 70ms)를 직접 합성한다.
+  // 오디오 파일·네트워크 요청은 쓰지 않으며, AudioContext가 없는 환경에서도 조용히 넘어간다.
+  var audioCtx = null;
+  function playSwipeSound(dir) {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (audioCtx && audioCtx.state === 'closed') audioCtx = null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended' && audioCtx.resume) {
+        var resumed = audioCtx.resume();
+        if (resumed && resumed.catch) resumed.catch(function () { /* ignore */ });
+      }
+      var toChild = dir !== 'toAdult';
+      var f1 = toChild ? 440 : 523;   // 아동으로: 440→554Hz(올라가는 3도) / 성인으로: 523→415Hz(내려가는 소리)
+      var f2 = toChild ? 554 : 415;
+      var now = audioCtx.currentTime + 0.005;
+      var dur = 0.07;
+      var peak = 0.07;
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f1, now);
+      osc.frequency.exponentialRampToValueAtTime(f2, now + 0.055);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(peak, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.005);
+      osc.onended = function () {
+        try { osc.disconnect(); gain.disconnect(); } catch (e) { /* ignore */ }
+      };
+    } catch (e) { /* 소리는 없어도 화면 전환은 그대로 */ }
   }
 
   function setView(view) {
@@ -1663,10 +1702,14 @@
     state.ui.view = view;
     saveUi();
     document.title = APP_TITLE;
+    cancelSpringCleanup();
+    clearViewStyles($('#viewAdult'));
+    clearViewStyles($('#viewChild'));
     render();
     resetScroll();
     if (prev !== view && (view === 'adult' || view === 'child')) {
       animateViewSlide(view === 'child' ? 'from-right' : 'from-left');
+      playSwipeSound(view === 'child' ? 'toChild' : 'toAdult');
     }
   }
 
@@ -2530,51 +2573,150 @@
     }
   }
 
-  /* ───────────── 좌우 스와이프: 성인 ↔ 아동 전환 ───────────── */
+  /* ───────────── 좌우 스와이프: 성인 ↔ 아동 전환 (v1.1.9 손끝 따라오기) ───────────── */
 
-  // 손가락으로 화면을 쓱 밀면 성인 ↔ 아동을 옮긴다.
+  // 손가락을 미는 동안 화면이 손끝을 부드럽게 따라오고, 놓으면 넘어가거나 제자리로 스프링백한다.
   // 세로 스크롤 · 입력칸/글상자 안의 커서 이동 · 모달/첫 안내/요약표가 열려 있을 때는 동작하지 않는다.
-  var SWIPE_MIN_X = 64;       // 가로로 이만큼(px) 이상 밀어야 함
-  var SWIPE_DOMINANCE = 1.5;  // 가로 이동이 세로 이동보다 1.5배 이상 커야 함
-  var SWIPE_MAX_Y = 90;       // 세로로 90px 미만으로 움직였거나
-  var SWIPE_MAX_MS = 800;     // 0.8초 안에 끝낸 손짓만
-  var swipeStart = null;
+  var SWIPE_LOCK_PX = 10;       // 이만큼(px) 움직이면 가로/세로 축을 고정
+  var SWIPE_DOMINANCE = 0.9;    // |dy| >= |dx| * 0.9 이면 세로 스크롤로 보고 건드리지 않음
+  var SWIPE_MIN_X = 56;         // 천천히 밀 때 전환 기준(px)
+  var SWIPE_FLICK_X = 32;       // 빠르게 튕길 때 전환 기준(px)
+  var SWIPE_FLICK_MS = 260;     // 이 시간(ms) 안에 끝낸 손짓은 튕김으로 봄
+  var SWIPE_FOLLOW = 0.85;      // 손가락을 따라오는 비율
+  var SWIPE_MAX_OFFSET = 180;   // 따라오는 최대 이동(px)
+  var SWIPE_RUBBER = 0.18;      // 갈 곳 없는 방향으로 당길 때 고무줄 저항
+  var SWIPE_RUBBER_MAX = 28;    // 고무줄 최대 이동(px)
+  var SWIPE_SPRING_MS = 240;    // 제자리로 돌아오는 시간(styles.css와 맞춤)
+  var SWIPE_SLIDE_MS = 300;     // 새 화면이 밀려 들어오는 시간(styles.css와 맞춤)
+  var swipe = null;
+  var swipeLastAxis = null;
+  var swipeSpringTimer = null;
+
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return false; }
+  }
 
   function isSwipeBlockedTarget(el) {
     if (!el || !el.closest) return false;
     return !!el.closest('input, textarea, select, [contenteditable="true"]');
   }
 
+  function activeViewEl(view) {
+    var v = view || state.view;
+    if (v === 'adult') return $('#viewAdult');
+    if (v === 'child') return $('#viewChild');
+    return null;
+  }
+
+  function cancelSpringCleanup() {
+    if (swipeSpringTimer) { clearTimeout(swipeSpringTimer); swipeSpringTimer = null; }
+  }
+
+  function clearViewStyles(el) {
+    if (!el) return;
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+  }
+
+  // 손끝을 따라오는 동안의 위치·투명도(전환 효과는 끔)
+  function applyDragStyles(el, offset) {
+    el.style.transition = 'none';
+    el.style.transform = 'translate3d(' + offset.toFixed(1) + 'px, 0, 0)';
+    el.style.opacity = String(Math.max(0, 1 - Math.abs(offset) / 600));
+  }
+
+  // 기준을 못 넘겼거나 취소되면 제자리로 부드럽게 되돌린다.
+  function springBackView(el) {
+    if (!el) return;
+    cancelSpringCleanup();
+    if (prefersReducedMotion()) { clearViewStyles(el); return; }
+    var sec = (SWIPE_SPRING_MS / 1000) + 's';
+    el.style.transition = 'transform ' + sec + ' cubic-bezier(0.22, 1, 0.36, 1), opacity ' + sec + ' ease';
+    el.style.transform = 'translate3d(0, 0, 0)';
+    el.style.opacity = '1';
+    swipeSpringTimer = setTimeout(function () {
+      swipeSpringTimer = null;
+      if (swipe && swipe.el === el) return;
+      clearViewStyles(el);
+    }, SWIPE_SPRING_MS + 40);
+  }
+
   function onTouchStart(e) {
-    swipeStart = null;
+    swipe = null;
+    swipeLastAxis = null;
     if (e.touches.length !== 1) return;
     if (state.view !== 'adult' && state.view !== 'child') return;
     if (state.modal) return;
     if (isSwipeBlockedTarget(e.target)) return;
+    cancelSpringCleanup();
+    clearViewStyles($('#viewAdult'));
+    clearViewStyles($('#viewChild'));
     var t = e.touches[0];
-    swipeStart = { x: t.clientX, y: t.clientY, t: e.timeStamp || Date.now() };
+    swipe = {
+      x: t.clientX, y: t.clientY, t: e.timeStamp || Date.now(),
+      axis: null, dragging: false, view: state.view, el: activeViewEl(state.view), offset: 0
+    };
   }
 
-  function onTouchEnd(e) {
-    var s = swipeStart;
-    swipeStart = null;
+  function onTouchMove(e) {
+    var s = swipe;
     if (!s) return;
-    if (state.view !== 'adult' && state.view !== 'child') return;
-    if (state.modal) return;
-    var t = e.changedTouches && e.changedTouches[0];
+    if (state.view !== 'adult' && state.view !== 'child') { swipe = null; return; }
+    if (state.modal) { swipe = null; if (s.dragging && s.el) springBackView(s.el); return; }
+    var t = e.touches && e.touches[0];
     if (!t) return;
     var dx = t.clientX - s.x;
     var dy = t.clientY - s.y;
+    if (!s.axis) {
+      if (Math.abs(dx) <= SWIPE_LOCK_PX && Math.abs(dy) <= SWIPE_LOCK_PX) return;
+      if (Math.abs(dy) >= Math.abs(dx) * SWIPE_DOMINANCE) { s.axis = 'y'; swipeLastAxis = 'y'; return; } // 세로 스크롤: 손대지 않음
+      s.axis = 'x';
+      swipeLastAxis = 'x';
+      s.dragging = true;
+    }
+    if (s.axis !== 'x') return;
+    var el = s.el;
+    if (!el) return;
+    var validDir = (s.view === 'adult' && dx < 0) || (s.view === 'child' && dx > 0);
+    var offset;
+    if (validDir) {
+      offset = Math.max(-SWIPE_MAX_OFFSET, Math.min(SWIPE_MAX_OFFSET, dx * SWIPE_FOLLOW));
+    } else {
+      offset = Math.max(-SWIPE_RUBBER_MAX, Math.min(SWIPE_RUBBER_MAX, dx * SWIPE_RUBBER));
+    }
+    s.offset = offset;
+    cancelSpringCleanup();
+    applyDragStyles(el, offset);
+  }
+
+  function onTouchEnd(e) {
+    var s = swipe;
+    swipe = null;
+    if (!s) return;
+    if (!s.dragging || s.axis !== 'x' || !s.el) return;
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) { springBackView(s.el); return; }
+    if (state.view !== s.view || state.modal) { springBackView(s.el); return; }
+    var dx = t.clientX - s.x;
     var dt = (e.timeStamp || Date.now()) - s.t;
-    if (Math.abs(dx) < SWIPE_MIN_X) return;
-    if (Math.abs(dx) <= Math.abs(dy) * SWIPE_DOMINANCE) return;
-    if (!(Math.abs(dy) < SWIPE_MAX_Y || dt < SWIPE_MAX_MS)) return;
-    if (dx < 0 && state.view === 'adult') setView('child');
-    else if (dx > 0 && state.view === 'child') setView('adult');
+    var validDir = (state.view === 'adult' && dx < 0) || (state.view === 'child' && dx > 0);
+    var passed = validDir && (Math.abs(dx) >= SWIPE_MIN_X || (Math.abs(dx) >= SWIPE_FLICK_X && dt < SWIPE_FLICK_MS));
+    if (passed) {
+      var next = state.view === 'adult' ? 'child' : 'adult';
+      clearViewStyles(s.el);
+      setView(next);
+    } else {
+      springBackView(s.el);
+    }
   }
 
   function onTouchCancel() {
-    swipeStart = null;
+    var s = swipe;
+    swipe = null;
+    if (s && s.axis === 'x' && s.el) springBackView(s.el);
   }
 
   function onKeydown(e) {
@@ -2611,6 +2753,7 @@
     var mainEl = $('#appMain');
     if (mainEl) {
       mainEl.addEventListener('touchstart', onTouchStart, { passive: true });
+      mainEl.addEventListener('touchmove', onTouchMove, { passive: true });
       mainEl.addEventListener('touchend', onTouchEnd, { passive: true });
       mainEl.addEventListener('touchcancel', onTouchCancel, { passive: true });
     }
@@ -2639,10 +2782,16 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.8',
+    version: '1.1.9',
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,
+    playSwipeSound: playSwipeSound,
+    getSwipeState: function () {
+      return swipe
+        ? { axis: swipe.axis, dragging: swipe.dragging, offset: swipe.offset, view: swipe.view, lastAxis: swipeLastAxis }
+        : { axis: null, dragging: false, offset: 0, view: state.view, lastAxis: swipeLastAxis };
+    },
     buildSummaryText: function (scope) { return buildSummaryText(scope); },
     storageKeys: STORAGE_KEYS
   };
