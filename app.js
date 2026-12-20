@@ -1,6 +1,8 @@
-/* 하루안부 — app.js (v1.1.21)
+/* 하루안부 — app.js (v1.1.22)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.22 — 화면 전환음을 완전히 제거(무음). TAP_SRC·TAP_VOLUME·getTapAudio·preloadTapSound·playTapSound와 전환 시 재생 호출을 모두 삭제하고
+ *             assets/tap.mp3 파일·오프라인 캐시 항목도 제거. 스와이프 드래그·0.30s 슬라이드·0.24s 스프링백 애니메이션은 그대로 유지.
  * v1.1.21 — 화면 전환 효과음을 CC0 1.0(퍼블릭 도메인) 아주 짧은 나무 톡 'Wood Tap'(assets/tap.mp3, 65ms · 44.1kHz 모노 · 128kbps · 2,088B,
  *             SFXMint 'Wooden User Interface Click 56' 원본을 가공)으로 교체. 앞무음 제거 후 45~110ms만 남겨 총 0.065초 · 끝 12ms 코사인 페이드아웃,
  *             highpass=f=160로 150Hz 이하 웅웅거림 컷 · lowpass=f=3800으로 3.8kHz 이상 고음 완화, 모노(1ch),
@@ -1954,49 +1956,6 @@
     }, SWIPE_SLIDE_MS + 60);
   }
 
-  /* ───────────── 화면 전환 효과음 — 아주 짧은 나무 톡 'Wood Tap' (assets/tap.mp3, v1.1.21) ───────────── */
-
-  // 성인 ↔ 아동을 옮길 때 assets/tap.mp3(아주 짧은 나무 톡, 0.065초 · 44.1kHz 모노 · 128kbps · 2,088B)를 재생한다.
-  // CC0 1.0(퍼블릭 도메인) 공개 음원 SFXMint 'Wooden User Interface Click 56'(ui-click-56)을 원본으로 쓰고,
-  // Soundi UX 사운드 실무 표준대로 앞무음 제거 후 45~110ms만 남겨 총 65ms로 아주 짧게 잘랐다(끝 12ms 코사인 페이드아웃, 리버브 없음).
-  // 150Hz 이하 웅웅거림은 highpass=f=160로 컷하고, 3.8kHz 이상 날카로운 고음은 lowpass=f=3800으로 부드럽게 깎아
-  // 작은 폰 스피커에서도 찌르지 않고 '톡' 하는 따뜻한 목재 타격음만 남겼다(모노 · 피크 -2.1dB · mean -19.4dB).
-  // 미리 Audio 객체로 프리로드해 두고, 연속 전환 때는 pause() → currentTime = 0 → play()로 처음부터 겹침 없이 다시 튼다.
-  // 서비스 워커가 이 파일을 오프라인 캐시에 넣어 두므로 비행기 모드에서도 들린다. 재생이 막힌 환경에서는 조용히 넘어간다.
-  var TAP_SRC = 'assets/tap.mp3';
-  var TAP_VOLUME = 0.45;
-  var tapAudio = null;
-
-  function getTapAudio() {
-    if (tapAudio) return tapAudio;
-    try {
-      var a = new Audio(TAP_SRC);
-      a.preload = 'auto';
-      a.volume = TAP_VOLUME;
-      tapAudio = a;
-    } catch (e) { tapAudio = null; }
-    return tapAudio;
-  }
-
-  function preloadTapSound() {
-    try {
-      var a = getTapAudio();
-      if (a && a.load) a.load();
-    } catch (e) { /* 프리로드 실패는 무시 */ }
-  }
-
-  function playTapSound(dir) {
-    // dir('toChild'/'toAdult')는 받기만 하고, 나무 톡 파일은 한 가지 소리라 같은 음을 낸다.
-    try {
-      var a = getTapAudio();
-      if (!a) return;
-      try { a.pause(); } catch (e) { /* ignore */ }
-      try { a.currentTime = 0; } catch (e) { /* ignore */ }
-      var p = a.play();
-      if (p && p.catch) p.catch(function () { /* 자동 재생 차단 등은 조용히 무시 */ });
-    } catch (e) { /* 소리는 없어도 화면 전환은 그대로 */ }
-  }
-
   function setView(view) {
     var prev = state.view;
     if (view !== state.view) stopVoiceIfListening();
@@ -2011,7 +1970,6 @@
     resetScroll();
     if (prev !== view && (view === 'adult' || view === 'child')) {
       animateViewSlide(view === 'child' ? 'from-right' : 'from-left');
-      playTapSound(view === 'child' ? 'toChild' : 'toAdult');
     }
   }
 
@@ -3124,18 +3082,16 @@
     }
     document.title = APP_TITLE;
     render();
-    preloadTapSound();
     registerSW();
   }
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.21',
+    version: '1.1.22',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,
-    playTapSound: playTapSound,
     getSwipeState: function () {
       return swipe
         ? { axis: swipe.axis, dragging: swipe.dragging, offset: swipe.offset, view: swipe.view, lastAxis: swipeLastAxis }
