@@ -1,6 +1,8 @@
-/* 하루안부 — app.js (v1.1.13)
+/* 하루안부 — app.js (v1.1.14)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.14 — 화면 전환 효과음을 Web Audio 합성에서 실제 카메라 셔터음 파일(assets/shutter.mp3, 0.35초)로 교체,
+ *             Audio 객체 프리로드·볼륨 0.8·연속 전환 시 pause()→currentTime=0→play()로 겹침 없이 재생, 오프라인 캐시(sw.js ASSETS)에 포함
  * v1.1.13 — 증상 섹션의 복수 선택 안내 문구 제거·[+ 더보기 (30종/18종)]을 섹션 제목 바로 옆에 배치,
  *             본문 맨 아래 [💬 사용해보니 어떠신가요? 의견 남기기] 14px·46px 알약 버튼,
  *             1장 요약표 하단 [💬 사용 의견 남기기] 보조 알약 버튼, 화면 전환 효과음 → 2단 기계식 카메라 셔터음 '찰칵!'(Web Audio API 합성)
@@ -1926,87 +1928,42 @@
     }, SWIPE_SLIDE_MS + 60);
   }
 
-  /* ───────────── 화면 전환 효과음 — 2단 기계식 카메라 셔터음 '찰칵!' (Web Audio API 합성 · 외부 파일 없음, v1.1.13) ───────────── */
+  /* ───────────── 화면 전환 효과음 — 실제 카메라 셔터음 파일(assets/shutter.mp3, v1.1.14) ───────────── */
 
-  // 성인 ↔ 아동을 옮길 때 외부 오디오 파일 없이 Web Audio API로 합성한 2단 기계식 셔터음을 낸다.
-  //   ① '찰' (0ms)   — 밴드패스 필터링 노이즈 버스트(약 26ms) + 높은 톤 클릭(2.1→1.45kHz)
-  //   ② '칵' (+66ms) — 낮은 노이즈 버스트(약 42ms) + 낮은 톤 클릭(1.0→0.6kHz) + 짧은 몸통 울림(190→120Hz)
-  // 아동으로 갈 땐 밝게(×1), 성인으로 갈 땐 한 톤 낮게(×0.86). 전체 약 0.13초, AudioContext가 없는 환경에서는 조용히 넘어간다.
-  var audioCtx = null;
-  var shutterNoise = null;
+  // 성인 ↔ 아동을 옮길 때 assets/shutter.mp3(실제 카메라 셔터음, 약 0.35초 · 44.1kHz 모노 · 12.9KB)을 재생한다.
+  // 미리 Audio 객체로 프리로드해 두고, 연속 전환 때는 pause() → currentTime = 0 → play()로 처음부터 겹침 없이 다시 튼다.
+  // 서비스 워커가 이 파일을 오프라인 캐시에 넣어 두므로 비행기 모드에서도 그대로 들린다. 재생이 막힌 환경에서는 조용히 넘어간다.
+  var SHUTTER_SRC = 'assets/shutter.mp3';
+  var SHUTTER_VOLUME = 0.8;
+  var shutterAudio = null;
 
-  function getShutterNoise(ctx) {
-    if (shutterNoise && shutterNoise.sampleRate === ctx.sampleRate) return shutterNoise;
-    var len = Math.max(1, Math.floor(ctx.sampleRate * 0.08));
-    shutterNoise = ctx.createBuffer(1, len, ctx.sampleRate);
-    var data = shutterNoise.getChannelData(0);
-    for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    return shutterNoise;
+  function getShutterAudio() {
+    if (shutterAudio) return shutterAudio;
+    try {
+      var a = new Audio(SHUTTER_SRC);
+      a.preload = 'auto';
+      a.volume = SHUTTER_VOLUME;
+      shutterAudio = a;
+    } catch (e) { shutterAudio = null; }
+    return shutterAudio;
+  }
+
+  function preloadShutterSound() {
+    try {
+      var a = getShutterAudio();
+      if (a && a.load) a.load();
+    } catch (e) { /* 프리로드 실패는 무시 */ }
   }
 
   function playSwipeSound(dir) {
+    // dir('toChild'/'toAdult')는 예전 합성음의 톤 구분용이었고, 실제 셔터음 파일은 한 가지 소리라 받기만 한다.
     try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (audioCtx && audioCtx.state === 'closed') audioCtx = null;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended' && audioCtx.resume) {
-        var resumed = audioCtx.resume();
-        if (resumed && resumed.catch) resumed.catch(function () { /* ignore */ });
-      }
-      var k = dir === 'toAdult' ? 0.86 : 1;   // 성인 이동은 한 톤 낮게(×0.86), 아동 이동은 밝게(×1)
-      var now = audioCtx.currentTime + 0.004;
-
-      // 밴드패스 필터를 통과한 노이즈 버스트 — 셔터 블레이드가 스치는 '찰/칵' 소리
-      function noiseBurst(t0, dur, centerHz, q, peak) {
-        var src = audioCtx.createBufferSource();
-        src.buffer = getShutterNoise(audioCtx);
-        var bp = audioCtx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(centerHz, t0);
-        bp.Q.setValueAtTime(q, t0);
-        var g = audioCtx.createGain();
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.003);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        src.connect(bp);
-        bp.connect(g);
-        g.connect(audioCtx.destination);
-        src.start(t0, 0, dur + 0.01);
-        src.stop(t0 + dur + 0.005);
-        src.onended = function () {
-          try { src.disconnect(); bp.disconnect(); g.disconnect(); } catch (e) { /* ignore */ }
-        };
-      }
-
-      // 톤 클릭·몸통 울림 — frequencies setValueAtTime → exponentialRampToValueAtTime
-      function tone(t0, type, f1, f2, dur, peak) {
-        var osc = audioCtx.createOscillator();
-        var g = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(f1, t0);
-        osc.frequency.exponentialRampToValueAtTime(f2, t0 + dur * 0.8);
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.002);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        osc.connect(g);
-        g.connect(audioCtx.destination);
-        osc.start(t0);
-        osc.stop(t0 + dur + 0.005);
-        osc.onended = function () {
-          try { osc.disconnect(); g.disconnect(); } catch (e) { /* ignore */ }
-        };
-      }
-
-      // ① '찰' — 미러가 올라가는 짧고 밝은 소리
-      noiseBurst(now, 0.026, 2600 * k, 0.9, 0.16);
-      tone(now, 'triangle', 2100 * k, 1450 * k, 0.022, 0.08);
-
-      // ② '칵' — 약 66ms 뒤 셔터가 닫히는 낮고 묵직한 소리
-      var t2 = now + 0.066;
-      noiseBurst(t2, 0.042, 1150 * k, 1.1, 0.18);
-      tone(t2, 'triangle', 1000 * k, 600 * k, 0.03, 0.10);
-      tone(t2, 'sine', 190 * k, 120 * k, 0.062, 0.12);
+      var a = getShutterAudio();
+      if (!a) return;
+      try { a.pause(); } catch (e) { /* ignore */ }
+      try { a.currentTime = 0; } catch (e) { /* ignore */ }
+      var p = a.play();
+      if (p && p.catch) p.catch(function () { /* 자동 재생 차단 등은 조용히 무시 */ });
     } catch (e) { /* 소리는 없어도 화면 전환은 그대로 */ }
   }
 
@@ -3137,12 +3094,13 @@
     }
     document.title = APP_TITLE;
     render();
+    preloadShutterSound();
     registerSW();
   }
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.13',
+    version: '1.1.14',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
