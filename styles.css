@@ -1,7 +1,8 @@
-/* 하루안부 — styles.css (v1.1.14)
+/* 하루안부 — styles.css (v1.1.15)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.15 — CSS 변경 없음(셔터음 고음 완화·볼륨 최적화 — assets/shutter.mp3·app.js·sw.js 변경분과 함께 배포)
  * v1.1.14 — CSS 변경 없음(화면 전환 셔터음을 실제 파일 assets/shutter.mp3 재생으로 교체 — app.js·sw.js 변경분과 함께 배포)
  * v1.1.13 — 증상 섹션 제목 바로 옆 [+ 더보기] 배치(.card-head), 본문 맨 아래 의견 버튼 14px·46px 알약(.fb-credit-*),
  *             1장 요약표 하단 [💬 사용 의견 남기기] 보조 버튼(.sum-fb-link)

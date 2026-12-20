@@ -1,6 +1,8 @@
-/* 하루안부 — app.js (v1.1.14)
+/* 하루안부 — app.js (v1.1.15)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.15 — 셔터음 고음 완화·볼륨 최적화: assets/shutter.mp3를 lowpass=f=2600·volume=-4dB·5ms 페이드 인/아웃으로 다시 인코딩,
+ *             SHUTTER_VOLUME 0.8 → 0.15로 낮춰 밤중·아이 옆에서도 은은하게 들리게 조정
  * v1.1.14 — 화면 전환 효과음을 Web Audio 합성에서 실제 카메라 셔터음 파일(assets/shutter.mp3, 0.35초)로 교체,
  *             Audio 객체 프리로드·볼륨 0.8·연속 전환 시 pause()→currentTime=0→play()로 겹침 없이 재생, 오프라인 캐시(sw.js ASSETS)에 포함
  * v1.1.13 — 증상 섹션의 복수 선택 안내 문구 제거·[+ 더보기 (30종/18종)]을 섹션 제목 바로 옆에 배치,
@@ -1928,13 +1930,14 @@
     }, SWIPE_SLIDE_MS + 60);
   }
 
-  /* ───────────── 화면 전환 효과음 — 실제 카메라 셔터음 파일(assets/shutter.mp3, v1.1.14) ───────────── */
+  /* ───────────── 화면 전환 효과음 — 실제 카메라 셔터음 파일(assets/shutter.mp3, v1.1.15) ───────────── */
 
-  // 성인 ↔ 아동을 옮길 때 assets/shutter.mp3(실제 카메라 셔터음, 약 0.35초 · 44.1kHz 모노 · 12.9KB)을 재생한다.
+  // 성인 ↔ 아동을 옮길 때 assets/shutter.mp3(v1.1.15에서 고음을 눌러 부드럽게 다듬은 카메라 셔터음, 약 0.34초 · 44.1kHz 모노 · 9.4KB)을 재생한다.
+  // 원본의 쨍한 고주파는 lowpass 2600Hz·-4dB·5ms 페이드로 눌러 따뜻하고 둥근 '톡/찰칵' 소리로 다듬고, 재생 볼륨 0.15로 낮춰 밤중·아이 옆에서도 은은하게 들리게 한다.
   // 미리 Audio 객체로 프리로드해 두고, 연속 전환 때는 pause() → currentTime = 0 → play()로 처음부터 겹침 없이 다시 튼다.
   // 서비스 워커가 이 파일을 오프라인 캐시에 넣어 두므로 비행기 모드에서도 그대로 들린다. 재생이 막힌 환경에서는 조용히 넘어간다.
   var SHUTTER_SRC = 'assets/shutter.mp3';
-  var SHUTTER_VOLUME = 0.8;
+  var SHUTTER_VOLUME = 0.15;
   var shutterAudio = null;
 
   function getShutterAudio() {
@@ -3100,7 +3103,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.14',
+    version: '1.1.15',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
