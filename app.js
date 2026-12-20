@@ -1,6 +1,9 @@
-/* 하루안부 — app.js (v1.1.11)
+/* 하루안부 — app.js (v1.1.12)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
- * 외부 서버 전송·회원가입·외부 API 호출 없음.
+ * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.12 — 앱 내 피드백 팝업([💬 의견 남기기]·[i] 안내의 [💬 바로 의견 남기기]): 만족도·사용 화면 칩 + 자유 의견(200자)
+ *             → Google Forms no-cors POST(설문 3값만, 체온·증상·메모 등 건강 기록은 전송 안 함), 완료 확인 시트·실패 안내,
+ *             만든 사람 실명·소속 표시와 외부 링크 제거
  * v1.1.11 — 인앱 배너·설치 안내 모달에 [삼성 인터넷으로 열기](com.sec.android.app.sbrowser) 인텐트 버튼 추가,
  *             크롬 설치 안내 문구 보완('오른쪽 위 ⋮ 메뉴를 아래로 내려 홈 화면에 추가 또는 앱 설치')
  * v1.1.10 — 아동 '오늘 체온' 카드 [초기화] 버튼(확인 모달 → 체온 기록 비움), 큰 버튼으로 시각 맞추기(지금·30분 전·1시간 전·2시간 전 + 오전/오후·시·분 스텝),
@@ -22,6 +25,23 @@
 
   // 요약표가 폰 한 화면에 들어오도록 시간순 상세 메모는 기본적으로 최근 3건만 보여 준다.
   var SUMMARY_ENTRY_LIMIT = 3;
+
+  // 앱 내 피드백 설문 — Google Forms '하루안부 사용자 의견'(2026-12-20 생성).
+  // 보내는 값은 아래 설문 3문항뿐이며, 체온·증상·메모 같은 건강 기록은 절대 담지 않는다.
+  var FEEDBACK_FORM = {
+    action: 'https://docs.google.com/forms/d/e/1FAIpQLScO31cXi1b0q_7xMuDtUj8km3PRMmPs8kKil0hWgFqty3dPJg/formResponse',
+    entryRating: 'entry.1069449520',  // 써 보니 어떠셨나요?
+    entryScreen: 'entry.124488725',   // 어떤 화면을 쓰셨나요?
+    entryText: 'entry.387299665'      // 불편했던 점이나 있었으면 하는 기능
+  };
+  var FEEDBACK_RATINGS = [
+    { value: '😊 아주 좋아요', emoji: '😊', label: '아주 좋아요' },
+    { value: '🙂 괜찮아요', emoji: '🙂', label: '괜찮아요' },
+    { value: '🤔 보통이에요', emoji: '🤔', label: '보통이에요' },
+    { value: '😅 아쉬워요', emoji: '😅', label: '아쉬워요' }
+  ];
+  var FEEDBACK_SCREENS = ['성인', '아동', '둘 다'];
+  var FEEDBACK_TEXT_MAX = 200;
 
   /* ───────────── 상수 ───────────── */
 
@@ -1117,9 +1137,12 @@
       '<section class="list-card"><h2>최근 기록</h2>' + listHtml + '</section>' + makerCreditHtml();
   }
 
-  // 입력 화면(성인·아동) 본문 스크롤 맨 아래에 두는 1줄 크레딧. 누르면 i 정보 모달이 열린다.
+  // 입력 화면(성인·아동) 본문 스크롤 맨 아래의 [💬 의견 남기기] — 누르면 피드백 팝업이 열린다.
+  // v1.1.12부터 만든 사람 실명·소속 표시는 두지 않는다.
   function makerCreditHtml() {
-    return '<button type="button" class="maker-credit" data-action="localInfo">만든 사람 · 박희웅 (희망샘학교)</button>';
+    return '<div class="fb-credit-row">' +
+      '<button type="button" class="fb-credit-link" data-action="feedback">' +
+      '<span class="fb-bubble" aria-hidden="true">💬</span> <span class="fb-c-txt">의견 남기기</span></button></div>';
   }
 
   /* ───────────── 타임라인 · 요약표 ───────────── */
@@ -1642,17 +1665,13 @@
     return sheetHtml('앱처럼 설치하기', body, foot, footClass);
   }
 
-  // i 정보 모달 안의 '만든 사람' 카드 — 실명·소속·소개와 의견을 남길 수 있는 링크 2개.
+  // i 정보 모달 안의 의견 안내 카드 — 실명·소속·외부 링크 없이 안내 문구와 [💬 바로 의견 남기기] 버튼만 둔다.
   function makerBoxHtml() {
     return '<div class="maker-box">' +
-      '<div class="maker-head"><span class="maker-ic" aria-hidden="true">✎</span>' +
-      '<div class="maker-id"><b>만든 사람</b><span>박희웅 · 희망샘학교 사회복지사</span></div></div>' +
       '<p class="maker-msg">일상에서 겪는 작은 불편을 덜어 드리기 위해, 사람들의 편의를 위한 도구를 계속 만들고 싶어 하는 사람입니다.</p>' +
       '<p class="maker-fb">써 보시고 불편한 점이나 있었으면 하는 기능이 있다면 편하게 피드백을 남겨 주세요.</p>' +
-      '<div class="maker-links">' +
-      '<a href="https://blog.naver.com/phyhyo2001" target="_blank" rel="noopener">블로그에 의견 남기기</a>' +
-      '<a href="https://github.com/phylmh2007-gif/haru-anbu/issues" target="_blank" rel="noopener">GitHub에 의견 남기기</a>' +
-      '</div></div>';
+      '<button type="button" class="fb-maker-btn" data-action="feedback"><span class="fb-bubble" aria-hidden="true">💬</span> 바로 의견 남기기</button>' +
+      '</div>';
   }
 
   function localInfoModalHtml() {
@@ -1668,6 +1687,112 @@
       '<a class="privacy-link" href="privacy.html">개인정보 처리방침 전문 보기 →</a>' +
       '<p class="modal-note">이 앱은 의학적 진단·해석을 하지 않아요. 응급 상황이면 119 또는 가까운 응급실을 이용해 주세요.</p>',
       '<button type="button" class="btn-soft" data-action="clearAll">기록 전체 지우기</button><button type="button" class="btn-primary" data-action="modalClose">확인</button>');
+  }
+
+  /* ───────────── 앱 내 피드백 팝업 (v1.1.12) ───────────── */
+
+  function openFeedback() {
+    state.modal = { type: 'feedback', rating: '', screen: '', text: '', sending: false, done: false, error: '' };
+    render();
+  }
+
+  function feedbackChipHtml(kind, value, inner, selected) {
+    return '<button type="button" class="fb-chip' + (selected ? ' is-sel' : '') + '" data-action="fbPick" data-fb="' + kind + '" data-val="' + esc(value) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">' + inner + '</button>';
+  }
+
+  function feedbackDoneHtml(m) {
+    var sent = [];
+    if (m.rating) sent.push(m.rating);
+    if (m.screen) sent.push(m.screen);
+    var sentText = sent.join(' · ');
+    if (!sentText && m.text) sentText = m.text.length > 24 ? m.text.slice(0, 24) + '…' : m.text;
+    return '<div class="modal-root"><div class="modal-backdrop" data-action="modalClose"></div>' +
+      '<div class="modal-sheet fb-sheet fb-done" role="dialog" aria-modal="true" aria-labelledby="fbDoneTitle">' +
+      '<div class="modal-grip" aria-hidden="true"></div>' +
+      '<div class="modal-head fb-head"><h2 id="fbDoneTitle">의견 보내기</h2>' +
+      '<button type="button" class="modal-x" data-action="modalClose" aria-label="닫기">✕</button></div>' +
+      '<div class="fb-done-body">' +
+      '<div class="fb-check" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M5 12.6l4.1 4.1L19 7.4" stroke="#fff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+      '<h3 class="fb-done-title">의견을 보냈어요. 고마워요!</h3>' +
+      '<p class="fb-done-desc">남겨 주신 말씀은 하나하나 잘 읽어 볼게요. 더 편한 하루안부를 만드는 데 꼭 쓰겠습니다.</p>' +
+      (sentText ? '<div class="fb-sent"><span class="fb-sent-l">보낸 내용</span><span class="fb-sent-v">' + esc(sentText) + '</span></div>' : '') +
+      '</div>' +
+      '<div class="modal-foot fb-foot"><button type="button" class="btn-primary fb-send" data-action="modalClose">닫기</button></div>' +
+      '</div></div>';
+  }
+
+  function feedbackModalHtml() {
+    var m = state.modal;
+    if (m.done) return feedbackDoneHtml(m);
+    var sending = !!m.sending;
+    var ratingChips = FEEDBACK_RATINGS.map(function (o) {
+      return feedbackChipHtml('rating', o.value, '<span class="fb-emoji" aria-hidden="true">' + o.emoji + '</span>' + o.label, m.rating === o.value);
+    }).join('');
+    var screenChips = FEEDBACK_SCREENS.map(function (o) {
+      return feedbackChipHtml('screen', o, esc(o), m.screen === o);
+    }).join('');
+    var desc = m.error
+      ? '<p class="fb-desc fb-err" role="alert">지금은 보낼 수 없어요. 잠시 후 다시 시도해 주세요.</p>'
+      : '<p class="fb-desc">로그인 없이 <b>10초</b>면 충분해요. 보내주신 의견은 <b>더 편한 하루안부</b>를 만드는 데 쓰여요.</p>';
+    return '<div class="modal-root"><div class="modal-backdrop" data-action="modalClose"></div>' +
+      '<div class="modal-sheet fb-sheet" role="dialog" aria-modal="true" aria-labelledby="fbTitle">' +
+      '<div class="modal-grip" aria-hidden="true"></div>' +
+      '<div class="modal-head fb-head"><h2 id="fbTitle"><span class="fb-bubble" aria-hidden="true">💬</span> 하루안부 의견 남기기</h2>' +
+      '<button type="button" class="modal-x" data-action="modalClose" aria-label="닫기">✕</button></div>' +
+      desc +
+      '<div class="fb-q">' +
+      '<div class="fb-qhead"><span class="fb-num" aria-hidden="true">1</span><span class="fb-label">써 보니 어떠셨나요?</span></div>' +
+      '<div class="fb-chips fb-chips-2" role="group" aria-label="만족도">' + ratingChips + '</div></div>' +
+      '<div class="fb-q">' +
+      '<div class="fb-qhead"><span class="fb-num" aria-hidden="true">2</span><span class="fb-label">어떤 화면을 쓰셨나요?</span></div>' +
+      '<div class="fb-chips fb-chips-3" role="group" aria-label="사용한 화면">' + screenChips + '</div></div>' +
+      '<div class="fb-q">' +
+      '<div class="fb-qhead"><span class="fb-num" aria-hidden="true">3</span><label class="fb-label" for="fbText">불편했던 점이나 있었으면 하는 기능</label><span class="fb-opt">선택</span></div>' +
+      '<div class="fb-ta-wrap"><textarea class="fb-ta" id="fbText" data-model="fbText" rows="3" maxlength="' + FEEDBACK_TEXT_MAX + '" placeholder="예) 아이 해열제 시간 칸이 좁아요">' + esc(m.text) + '</textarea></div>' +
+      '<div class="fb-tafoot"><span class="fb-hint">이름·연락처는 적지 않아도 돼요</span><span class="fb-count" id="fbCount">' + (m.text ? m.text.length : 0) + ' / ' + FEEDBACK_TEXT_MAX + '</span></div></div>' +
+      '<div class="modal-foot fb-foot">' +
+      '<button type="button" class="btn-soft" data-action="modalClose">닫기</button>' +
+      '<button type="button" class="btn-primary fb-send" data-action="fbSend"' + (sending ? ' disabled' : '') + '>' + (sending ? '보내는 중…' : '의견 보내기') + '</button>' +
+      '</div></div></div>';
+  }
+
+  // 보내는 값은 설문 3문항뿐 — 체온·증상·메모 같은 건강 기록은 절대 담지 않는다.
+  function sendFeedback() {
+    var m = state.modal;
+    if (!m || m.type !== 'feedback' || m.done || m.sending) return;
+    var rating = m.rating || '';
+    var screen = m.screen || '';
+    var text = String(m.text || '').trim().slice(0, FEEDBACK_TEXT_MAX);
+    if (!rating && !screen && !text) {
+      toast('느낀 점이나 바라는 점을 한 가지 이상 알려 주세요');
+      return;
+    }
+    m.sending = true;
+    m.error = '';
+    renderModal();
+    var body = new FormData();
+    if (rating) body.append(FEEDBACK_FORM.entryRating, rating);
+    if (screen) body.append(FEEDBACK_FORM.entryScreen, screen);
+    if (text) body.append(FEEDBACK_FORM.entryText, text);
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) { try { ctrl.abort(); } catch (e) { /* ignore */ } } }, 15000);
+    var opts = { method: 'POST', mode: 'no-cors', body: body };
+    if (ctrl) opts.signal = ctrl.signal;
+    fetch(FEEDBACK_FORM.action, opts)
+      .then(function () {
+        clearTimeout(timer);
+        if (state.modal !== m) return;
+        m.sending = false;
+        m.done = true;
+        renderModal();
+      })
+      .catch(function () {
+        clearTimeout(timer);
+        if (state.modal !== m) return;
+        m.sending = false;
+        m.error = 'fail';
+        renderModal();
+      });
   }
 
   function memoModalHtml() {
@@ -1745,6 +1870,7 @@
     else if (m.type === 'childInfo') html = childInfoModalHtml();
     else if (m.type === 'custom') html = customModalHtml();
     else if (m.type === 'medLog') html = medLogModalHtml();
+    else if (m.type === 'feedback') html = feedbackModalHtml();
     else if (m.type === 'confirm') html = confirmModalHtml();
     root.innerHTML = html;
   }
@@ -1871,8 +1997,10 @@
   }
 
   function closeModal() {
+    var wasFbDone = !!(state.modal && state.modal.type === 'feedback' && state.modal.done);
     state.modal = null;
     render();
+    if (wasFbDone) toast('의견을 보내 주셔서 고마워요');
   }
 
   function confirmOk() {
@@ -2574,6 +2702,17 @@
       case 'guide': openOnboarding(); break;
       case 'install': onInstallTap(); break;
       case 'localInfo': state.modal = { type: 'localInfo' }; render(); break;
+      case 'feedback': openFeedback(); break;
+      case 'fbPick': {
+        var fbm = state.modal;
+        if (!fbm || fbm.type !== 'feedback' || fbm.done || fbm.sending) break;
+        var fbKey = d.fb === 'screen' ? 'screen' : 'rating';
+        fbm[fbKey] = fbm[fbKey] === d.val ? '' : d.val;
+        fbm.error = '';
+        renderModal();
+        break;
+      }
+      case 'fbSend': sendFeedback(); break;
       case 'modalClose': closeModal(); break;
       case 'confirmOk': confirmOk(); break;
       case 'switchAdult': setView('adult'); break;
@@ -2704,6 +2843,13 @@
     if (!t || !t.dataset) return;
     var model = t.dataset.model;
     if (!model) return;
+    if (model === 'fbText') {
+      var fbm = state.modal && state.modal.type === 'feedback' ? state.modal : null;
+      if (fbm) { fbm.text = t.value.slice(0, FEEDBACK_TEXT_MAX); if (fbm.error) fbm.error = ''; }
+      var fbc = document.getElementById('fbCount');
+      if (fbc) fbc.textContent = t.value.length + ' / ' + FEEDBACK_TEXT_MAX;
+      return;
+    }
     if (model === 'adultPreNote' || model === 'adultPostNote' || model === 'childNote') {
       var cnt = document.getElementById(t.id + 'Count');
       if (cnt) cnt.textContent = t.value.length + ' / 300';
@@ -2892,8 +3038,7 @@
         render();
         return;
       }
-      state.modal = null;
-      render();
+      closeModal();
     }
   }
 
@@ -2946,7 +3091,8 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.11',
+    version: '1.1.12',
+    feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,

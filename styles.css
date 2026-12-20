@@ -1,7 +1,9 @@
-/* 하루안부 — styles.css (v1.1.11)
+/* 하루안부 — styles.css (v1.1.12)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.12 — 앱 내 피드백 설문 팝업(.fb-*): 만족도·사용 화면 칩, 자유 의견 칸, 완료(✓) 시트, [i]의 [💬 바로 의견 남기기] 버튼,
+ *             본문 맨 아래 [💬 의견 남기기] — 만든 사람 실명·소속 표시와 외부 링크 스타일 제거
  * v1.1.11 — 인앱 배너 [크롬으로 열기] 옆 [삼성 인터넷으로 열기] 버튼(줄바꿈·간격), 설치 안내 모달 4버튼 2×2 배치
  * v1.1.10 — 아동 '오늘 체온' 카드 [초기화] 버튼(체온 기록이 있을 때만 표시), 큰 버튼형 시각 선택기(빠른 칩·오전/오후·시/분 스텝)
  * v1.1.9 — 손끝을 따라오는 스와이프 드래그(touch-action: pan-y pinch-zoom), 0.30s 부드러운 화면 전환·스프링백
@@ -2567,7 +2569,7 @@ a:focus-visible {
   margin: 2px 0 4px;
 }
 
-/* i 정보 모달 — 만든 사람 카드 */
+/* i 정보 모달 — 의견 안내 카드 (v1.1.12: 실명·소속·외부 링크 없음) */
 .maker-box {
   margin: 0 0 12px;
   padding: 12px 13px;
@@ -2576,48 +2578,8 @@ a:focus-visible {
   background: #fbfdfd;
 }
 
-.maker-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.maker-ic {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #eef4f6;
-  color: #2b6c84;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  flex-shrink: 0;
-}
-
-.maker-id {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.maker-id b {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #5a7683;
-  letter-spacing: -0.1px;
-}
-
-.maker-id span {
-  font-size: 13.5px;
-  font-weight: 800;
-  color: #17313d;
-  letter-spacing: -0.2px;
-  word-break: keep-all;
-}
-
 .maker-msg {
-  margin: 9px 0 0;
+  margin: 0;
   font-size: 12.5px;
   line-height: 1.55;
   font-weight: 600;
@@ -2634,55 +2596,141 @@ a:focus-visible {
   word-break: keep-all;
 }
 
-.maker-links {
+/* ───── 앱 내 피드백 설문 팝업 (v1.1.12) ───── */
+.fb-sheet {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.fb-head h2 {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 9px;
-}
-
-.maker-links a {
-  display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 4px 11px;
-  border: 1px solid #cfe0e6;
-  border-radius: 999px;
-  background: #fff;
-  color: #2b6c84;
-  font-size: 11.5px;
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.1px;
-  text-decoration: none;
-  white-space: nowrap;
+  gap: 6px;
+  font-size: 17px;
+  letter-spacing: -0.3px;
 }
 
-.maker-links a:active {
-  transform: translateY(1px);
+.fb-head .fb-bubble { font-size: 18px; line-height: 1; transform: translateY(-1px); }
+
+.fb-desc {
+  margin: 2px 0 15px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #4b6774;
+  font-weight: 400;
+  word-break: keep-all;
 }
 
-/* 입력 화면(성인·아동) 본문 맨 아래 1줄 크레딧 — 누르면 i 정보 모달 */
-.maker-credit {
-  display: block;
-  align-self: center;
-  margin: 2px auto 4px;
-  padding: 8px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
-  letter-spacing: -0.1px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.fb-desc b { font-weight: 800; color: #1f566b; }
+.fb-desc.fb-err { color: #a63f36; font-weight: 700; }
+
+.fb-q { margin-bottom: 16px; }
+.fb-q:last-of-type { margin-bottom: 0; }
+
+.fb-qhead { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+
+.fb-num {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #e2f0f6; color: #1f566b;
+  font-size: 11.5px; font-weight: 800;
+  display: grid; place-items: center; flex-shrink: 0;
+  line-height: 1;
+}
+
+.fb-label { font-size: 14px; font-weight: 700; color: #17313d; letter-spacing: -0.15px; }
+
+.fb-opt {
+  margin-left: auto; font-size: 11px; font-weight: 700; color: #5a7683;
+  background: #eef4f6; border-radius: 999px; padding: 3px 9px; line-height: 1.25;
+}
+
+.fb-chips { display: grid; gap: 8px; }
+.fb-chips-2 { grid-template-columns: 1fr 1fr; }
+.fb-chips-3 { grid-template-columns: repeat(3, 1fr); }
+
+.fb-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 46px; padding: 8px 8px;
+  border: 1.4px solid #d5e4eb; border-radius: 14px;
+  background: #f6fafc; color: #47616e;
+  font-family: inherit; font-size: 13.5px; font-weight: 700;
+  letter-spacing: -0.2px; line-height: 1.2; white-space: nowrap;
   cursor: pointer;
 }
 
-.phone.is-summary .maker-credit {
-  display: none;
+.fb-emoji { font-size: 17px; line-height: 1; }
+
+.fb-chip.is-sel {
+  background: linear-gradient(180deg, #31758e, #27627a);
+  border-color: #27627a; color: #fff; font-weight: 800;
+  box-shadow: 0 4px 10px rgba(35, 90, 112, 0.24);
 }
+
+.fb-ta-wrap { position: relative; }
+
+.fb-ta {
+  display: block; width: 100%; min-height: 88px;
+  border: 1.4px solid #d5e4eb; background: #fbfdfe; border-radius: 14px;
+  padding: 11px 12px; font-family: inherit; font-size: 15px; line-height: 1.6;
+  font-weight: 400; color: #17313d; resize: none;
+}
+
+.fb-ta::placeholder { color: #5a7683; opacity: 1; }
+
+.fb-tafoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 0 2px; }
+.fb-hint { font-size: 11.5px; font-weight: 400; color: #5a7683; letter-spacing: -0.1px; }
+.fb-count { font-size: 11.5px; font-weight: 700; color: #5a7683; }
+
+.fb-foot { margin-top: 16px; }
+.fb-foot .btn-soft { flex: 0 0 104px; }
+.fb-foot .fb-send { flex: 1; }
+.fb-send:disabled { opacity: 0.72; cursor: default; }
+
+/* 완료(확인) 상태 */
+.fb-done-body { text-align: center; padding: 2px 4px 0; }
+.fb-check {
+  width: 64px; height: 64px; margin: 6px auto 13px; border-radius: 50%;
+  background: linear-gradient(180deg, #3b9c8d 0%, #2b7d8f 100%);
+  display: grid; place-items: center;
+  box-shadow: 0 10px 22px rgba(43, 108, 132, 0.28);
+}
+.fb-done-title { margin: 0 0 6px; font-size: 19px; font-weight: 800; color: #17313d; letter-spacing: -0.3px; }
+.fb-done-desc { margin: 0 auto 14px; max-width: 290px; font-size: 13.5px; line-height: 1.65; color: #4b6774; font-weight: 400; word-break: keep-all; }
+.fb-sent {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 9px 13px; border-radius: 13px;
+  background: #f2f9fc; border: 1px solid #e0edf3;
+}
+.fb-sent-l { font-size: 11.5px; font-weight: 700; color: #5a7683; }
+.fb-sent-v { font-size: 12.5px; font-weight: 700; color: #1f566b; letter-spacing: -0.1px; }
+
+/* 진입 ①: i 정보 모달 — [💬 바로 의견 남기기] 주 버튼 */
+.fb-maker-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: 46px; margin-top: 10px;
+  border: 0; border-radius: 14px;
+  background: linear-gradient(180deg, #31758e, #27627a);
+  color: #fff; font-family: inherit; font-size: 14px; font-weight: 800;
+  letter-spacing: -0.2px; box-shadow: 0 6px 14px rgba(35, 90, 112, 0.24);
+  cursor: pointer;
+}
+
+.fb-maker-btn .fb-bubble { font-size: 15px; line-height: 1; }
+
+/* 진입 ②: 성인·아동 본문 맨 아래 [💬 의견 남기기] */
+.fb-credit-row {
+  display: flex; align-items: center; justify-content: center;
+  gap: 1px; margin: 2px auto 6px;
+}
+
+.fb-credit-link {
+  display: inline-flex; align-items: center; gap: 3px;
+  border: 0; background: transparent; padding: 8px 10px;
+  font-family: inherit; font-size: 12px; font-weight: 700;
+  color: var(--accent-ink, #1f566b); cursor: pointer; letter-spacing: -0.1px;
+}
+
+.fb-credit-link .fb-c-txt { text-decoration: underline; text-underline-offset: 3px; }
+.fb-credit-link .fb-bubble { font-size: 12px; line-height: 1; }
 
 /* 해열제 기록 모달 */
 .med-hist {
