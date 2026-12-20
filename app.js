@@ -1,6 +1,8 @@
-/* 하루안부 — app.js (v1.1.10)
+/* 하루안부 — app.js (v1.1.11)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 외부 서버 전송·회원가입·외부 API 호출 없음.
+ * v1.1.11 — 인앱 배너·설치 안내 모달에 [삼성 인터넷으로 열기](com.sec.android.app.sbrowser) 인텐트 버튼 추가,
+ *             크롬 설치 안내 문구 보완('오른쪽 위 ⋮ 메뉴를 아래로 내려 홈 화면에 추가 또는 앱 설치')
  * v1.1.10 — 아동 '오늘 체온' 카드 [초기화] 버튼(확인 모달 → 체온 기록 비움), 큰 버튼으로 시각 맞추기(지금·30분 전·1시간 전·2시간 전 + 오전/오후·시·분 스텝),
  *             휴대폰 기본 시계판(네이티브 시각 입력) 제거 — 체온·해열제·성인 약 경과 시각 모두 같은 선택기, 저장 값은 기존 'HH:MM' 그대로
  * v1.1.9 — 손끝을 따라오는 축 고정 실시간 스와이프 드래그·스프링백·0.30s 부드러운 전환, 화면 전환 효과음(Web Audio API 합성)
@@ -1420,19 +1422,24 @@
     try { return sessionStorage.getItem(INAPP_DISMISS_KEY) === '1'; } catch (e) { return false; }
   }
 
-  // 현재 주소를 안드로이드 크롬 패키지(com.android.chrome)로 넘기는 intent 링크.
-  // 크롬이 없거나 막혔을 때를 대비해 browser_fallback_url에 현재 주소도 함께 넣는다.
-  function buildChromeIntentUrl() {
+  // 현재 주소를 안드로이드 지정 브라우저 패키지로 넘기는 intent 링크.
+  // 브라우저가 없거나 막혔을 때를 대비해 browser_fallback_url에 현재 주소도 함께 넣는다.
+  function buildAppIntentUrl(pkg) {
     var href = location.href.split('#')[0];
     try {
       var u = new URL(href);
       var scheme = u.protocol.replace(':', '');
       if (!scheme || !u.host) return '';
       return 'intent://' + u.host + u.pathname + u.search +
-        '#Intent;scheme=' + scheme + ';package=com.android.chrome;S.browser_fallback_url=' +
+        '#Intent;scheme=' + scheme + ';package=' + pkg + ';S.browser_fallback_url=' +
         encodeURIComponent(href) + ';end';
     } catch (e) { return ''; }
   }
+
+  // 안드로이드 크롬(com.android.chrome) intent 링크.
+  function buildChromeIntentUrl() { return buildAppIntentUrl('com.android.chrome'); }
+  // 안드로이드 삼성 인터넷(com.sec.android.app.sbrowser) intent 링크.
+  function buildSamsungIntentUrl() { return buildAppIntentUrl('com.sec.android.app.sbrowser'); }
 
   function inappBannerHtml(env) {
     var closeBtn = '<button type="button" class="inapp-x" data-action="inappClose" aria-label="인앱 브라우저 안내 닫기"><span aria-hidden="true">✕</span></button>';
@@ -1449,11 +1456,15 @@
     var openBtn = intent
       ? '<a class="inapp-btn inapp-primary" id="inappOpenChrome" href="' + esc(intent) + '" data-action="inappOpenChrome">크롬으로 열기</a>'
       : '';
+    var samsungIntent = buildSamsungIntentUrl();
+    var samsungBtn = samsungIntent
+      ? '<a class="inapp-btn inapp-primary" id="inappOpenSamsung" href="' + esc(samsungIntent) + '" data-action="inappOpenSamsung">삼성 인터넷으로 열기</a>'
+      : '';
     return closeBtn +
       '<p class="inapp-msg"><span class="inapp-tag">인앱 브라우저</span>인앱에서는 음성 입력·홈 화면 설치가 제한돼요. <b>크롬이나 삼성 브라우저로 열면</b> 바로 쓸 수 있어요</p>' +
       '<p class="inapp-how-line">오른쪽 위(⋮) → 다른 브라우저 / 삼성 브라우저에서 열기</p>' +
       '<div class="inapp-actions">' +
-      openBtn + copyBtn +
+      openBtn + samsungBtn + copyBtn +
       '</div>';
   }
 
@@ -1481,16 +1492,18 @@
   }
 
   var inappOpenTimer = null;
-  function onInappOpenChrome() {
+  function onInappOpenBrowser(name, where) {
     if (inappOpenTimer) clearTimeout(inappOpenTimer);
-    // 크롬이 열리면 페이지가 곧바로 숨겨지고, 안 열리면 잠시 뒤 주소 복사를 안내한다.
+    // 브라우저가 열리면 페이지가 곧바로 숨겨지고, 안 열리면 잠시 뒤 주소 복사를 안내한다.
     inappOpenTimer = setTimeout(function () {
       inappOpenTimer = null;
       if (document.visibilityState === 'visible') {
-        toast('크롬이 열리지 않으면 [주소 복사]를 눌러 크롬 주소창에 붙여 넣어 주세요');
+        toast(name + '이 열리지 않으면 [주소 복사]를 눌러 ' + where + ' 주소창에 붙여 넣어 주세요');
       }
     }, 1500);
   }
+  function onInappOpenChrome() { onInappOpenBrowser('크롬', '크롬'); }
+  function onInappOpenSamsung() { onInappOpenBrowser('삼성 인터넷', '삼성 인터넷'); }
 
   /* ───────────── 설치 안내 (환경별 1·2·3단계) ───────────── */
 
@@ -1553,6 +1566,12 @@
     var body = '', foot = '', footClass = '';
     var copyBtn = '<button type="button" class="btn-soft" data-action="copyUrl">주소 복사</button>';
     var okBtn = '<button type="button" class="btn-primary" data-action="modalClose">확인</button>';
+    var okSoftBtn = '<button type="button" class="btn-soft" data-action="modalClose">확인</button>';
+    // 안드로이드(삼성 인터넷 제외)에서는 탭 한 번으로 삼성 인터넷으로 넘어가는 인텐트 버튼을 함께 보여 준다.
+    var samsungIntent = (env.isAndroid && !env.isSamsung) ? buildSamsungIntentUrl() : '';
+    var openSamsungBtn = samsungIntent
+      ? '<a class="btn-primary btn-link" id="installOpenSamsung" href="' + esc(samsungIntent) + '" data-action="inappOpenSamsung">삼성 인터넷으로 열기</a>'
+      : '';
     var steps = directInstallSteps(env);
     if (env.standalone) {
       body = '<p class="modal-desc">이미 앱처럼 열려 있어요. 홈 화면의 <b>하루안부</b> 아이콘으로 언제든 바로 켤 수 있어요.</p>';
@@ -1585,8 +1604,8 @@
           [2, '크롬·삼성 브라우저가 열리면 오른쪽 위 <b>⋮</b> 메뉴를 누르세요', '크롬은 오른쪽 위(주소창 오른쪽) 세로 점 3개 <b>⋮</b>, 삼성 브라우저는 오른쪽 아래(또는 위) 가로줄 3개 <b>≡</b> 아이콘을 누르세요.'],
           [3, '<b>‘홈 화면에 추가’</b> → <b>‘설치’</b> 탭', '크롬은 메뉴에서 <b>‘홈 화면에 추가’</b>(또는 <b>‘앱 설치’</b>)를 눌러 <b>‘설치’</b>를 누르고, 삼성 브라우저는 <b>‘현재 페이지 추가’</b> → <b>‘홈 화면’</b>을 누르면 홈 화면에 <b>하루안부</b> 아이콘이 생겨요.']
         ]);
-      foot = openChromeBtn + copyBtn + okBtn;
-      footClass = 'modal-foot-3';
+      foot = openChromeBtn + openSamsungBtn + copyBtn + okSoftBtn;
+      footClass = openSamsungBtn ? 'modal-foot-4' : 'modal-foot-3';
     } else if (env.inApp) {
       body = '<p class="modal-desc">지금은 카톡 같은 <b>인앱 브라우저</b>라 설치가 막혀 있어요. 오른쪽 위 메뉴에서 <b>‘다른 브라우저로 열기’</b>를 누르거나, 주소를 복사해 크롬·사파리·엣지 주소창에 붙여 여세요.</p>' +
         installStepsHtml([
@@ -1606,11 +1625,13 @@
         '<p class="modal-note samsung-fallback">삼성 브라우저에서 <b>[설치]</b>가 실패하면 오른쪽 아래 줄 3개(≡) → <b>‘현재 페이지 추가’</b> → <b>‘홈 화면’</b>을 누르면 바로 아이콘이 생겨요.</p>';
       foot = okBtn;
     } else if (env.isAndroid && env.isChrome) {
-      body = '<p class="modal-desc">크롬에서 <b>하루안부</b>를 홈 화면에 추가해요. 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
-      foot = okBtn;
+      body = '<p class="modal-desc">크롬에서 <b>하루안부</b>를 홈 화면에 추가해요. <b>오른쪽 위 ⋮ 메뉴를 아래로 내려 ‘홈 화면에 추가’ 또는 ‘앱 설치’를 눌러 주세요.</b> 아래 순서대로만 누르면 돼요.</p>' + installStepsHtml(steps);
+      foot = openSamsungBtn + (openSamsungBtn ? okSoftBtn : okBtn);
+      if (openSamsungBtn) footClass = 'modal-foot-2';
     } else if (env.isAndroid) {
       body = '<p class="modal-desc">지금 브라우저에서는 홈 화면 추가 메뉴가 없을 수 있어요. 안드로이드는 <b>크롬</b>이나 <b>삼성 인터넷</b>에서 열면 바로 추가할 수 있어요.</p>' + installStepsHtml(steps);
-      foot = copyBtn + okBtn;
+      foot = openSamsungBtn + copyBtn + (openSamsungBtn ? okSoftBtn : okBtn);
+      if (openSamsungBtn) footClass = 'modal-foot-3';
     } else if (env.isChrome || env.isEdge) {
       body = '<p class="modal-desc">컴퓨터 크롬·엣지에서는 주소창 오른쪽의 설치 아이콘으로 내 컴퓨터에도 앱처럼 설치할 수 있어요.</p>' + installStepsHtml(steps);
       foot = okBtn;
@@ -2671,6 +2692,7 @@
     if (t.tagName === 'A') {
       // intent:// 링크는 기본 이동을 그대로 두고, 실패 시 안내 타이머만 건다.
       if (action === 'inappOpenChrome') onInappOpenChrome();
+      else if (action === 'inappOpenSamsung') onInappOpenSamsung();
       return;
     }
     e.preventDefault();
@@ -2924,7 +2946,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.10',
+    version: '1.1.11',
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,

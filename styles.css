@@ -1,7 +1,8 @@
-/* 하루안부 — styles.css (v1.1.10)
+/* 하루안부 — styles.css (v1.1.11)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.11 — 인앱 배너 [크롬으로 열기] 옆 [삼성 인터넷으로 열기] 버튼(줄바꿈·간격), 설치 안내 모달 4버튼 2×2 배치
  * v1.1.10 — 아동 '오늘 체온' 카드 [초기화] 버튼(체온 기록이 있을 때만 표시), 큰 버튼형 시각 선택기(빠른 칩·오전/오후·시/분 스텝)
  * v1.1.9 — 손끝을 따라오는 스와이프 드래그(touch-action: pan-y pinch-zoom), 0.30s 부드러운 화면 전환·스프링백
  * v1.1.8 — 메모 노트 카드(불릿 줄바꿈·글자 수·비우기), 모바일 다크 모드 자동 반전 방지(color-scheme: light only)
@@ -388,13 +389,15 @@ a:focus-visible {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px 6px;
 }
 
 .inapp-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
+  max-width: 100%;
   min-height: 28px;
   padding: 4px 11px;
   border: 1px solid var(--accent);
@@ -2526,11 +2529,30 @@ a:focus-visible {
 }
 
 .modal-foot.modal-foot-3 {
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .modal-foot.modal-foot-3 .btn-primary,
 .modal-foot.modal-foot-3 .btn-soft {
+  font-size: 13px;
+  padding: 10px 4px;
+}
+
+/* 3버튼 중 첫 번째가 ‘삼성 인터넷으로 열기’ 링크(안드로이드 기타 브라우저)면 글자가 잘리지 않게 한 줄 전체를 쓴다 */
+.modal-foot.modal-foot-3 a.btn-primary {
+  flex: 1 1 100%;
+}
+
+/* 설치 안내 모달 4버튼(인앱 안드로이드: 크롬 · 삼성 인터넷 · 주소 복사 · 확인) — 2×2 배치 */
+.modal-foot.modal-foot-4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.modal-foot.modal-foot-4 .btn-primary,
+.modal-foot.modal-foot-4 .btn-soft {
   font-size: 13px;
   padding: 10px 4px;
 }
