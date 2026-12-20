@@ -89,7 +89,8 @@ python3 -m http.server 8000
   - `assets/shutter.mp3` 삭제(저장소 정리)
   - `app.js`: `SHUTTER_SRC`/`SHUTTER_VOLUME`/`getShutterAudio`/`preloadShutterSound` → **`DROP_SRC = 'assets/drop.mp3'` · `DROP_VOLUME = 0.45`** · `getDropAudio` · `preloadDropSound`. `new Audio(DROP_SRC)` 프리로드(`preload='auto'`)·전환 시 `pause()` → `currentTime = 0` → `play()` 재생 로직 유지, 머리말·`window.HaruAnbu.version = '1.1.16'`
   - `index.html` `?v=1.1.16`(styles.css·app.js), `styles.css` 머리말 `(v1.1.16)`(CSS 변경 없음), `sw.js` `VERSION = 'ha-v1.1.16'`·`?v=1.1.16` 쿼리·`ASSETS` `./assets/shutter.mp3` → **`./assets/drop.mp3`**
-  - 헤드리스 Chromium(Playwright) 전수 점검 통과 및 GitHub Pages 라이브 SHA-256 일치 검증: `work/haru-anbu-tests/last_run_v1116.log` — 버전·볼륨 `0.45`·`drop.mp3` 무결성(5,432B · SHA-256)·SW 캐시 `ha-v1.1.16` 기대값 갱신, 콘솔 오류 0·외부 요청 0·404 0·FAIL 0
+  - 헤드리스 Chromium(Playwright) **828개 점검 전부 통과**(FAIL 0 · 콘솔 오류 0 · 외부 요청 0 · 404 0): `work/haru-anbu-tests/last_run_v1116.log` — 버전·볼륨 `0.45`·`drop.mp3` 무결성(5,432B · SHA-256)·SW 캐시 `ha-v1.1.16` 기대값 갱신, 오프라인 캐시 재생(duration ≈ 0.27s) 확인
+  - GitHub Pages 라이브 검증: `index.html`·`app.js`·`styles.css`·`sw.js`·`privacy.html`·`assets/drop.mp3` 로컬↔라이브 SHA-256 전부 일치(`work/haru-anbu-tests/live_check_v1116.log`), 라이브 Chromium에서 버전 `1.1.16`·`drop.mp3` 프리로드(볼륨 0.45 · 0.27초)·전환 재생·SW 캐시 `ha-v1.1.16`·외부 요청 0·오류 0 확인(`live_check_v1116_browser.log`), 기존 `assets/shutter.mp3`는 라이브 404
 
 - **v1.1.15 셔터음 고음 완화·볼륨 최적화 — 날카로운 고음 제거, 은은한 소리**
   - 피드백: 휴대폰 스피커에서 셔터음이 너무 날카롭다는 지적에 이어 “그리고 너무 커” → 소리를 부드럽고 따뜻하게 다듬고 크기를 더 낮춤
