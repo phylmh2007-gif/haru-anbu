@@ -1,6 +1,11 @@
-/* 하루안부 — app.js (v1.1.19)
+/* 하루안부 — app.js (v1.1.20)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.20 — 화면 전환 효과음을 물방울 '퐁' 소리에서 CC0 1.0(퍼블릭 도메인) 종이/스와이프 '스윽~' 후시(assets/swipe.mp3,
+ *             0.36초 · 44.1kHz 스테레오 · 128kbps · 6,686B, SFXMint 'Papery Interface Swipe Whoosh 32 (No Reverb)')로 교체.
+ *             리버브·에코·방 잔향은 일절 넣지 않고(원음이 No Reverb) 앞무음 20ms만 잘라 즉시 반응하게 다듬음.
+ *             4.5kHz 이상의 날카로운 고음을 lowpass=f=4500 + 하이셸 -3dB@4500Hz로 부드럽게 정돈,
+ *             ffmpeg volumedetect mean −19.5dB · peak −1.8dB, SWIPE_VOLUME = 0.65 (자연스럽고 과하지 않은 크기)
  * v1.1.19 — 화면 전환 효과음을 합성음에서 CC0 1.0(퍼블릭 도메인) 자연 물방울 '퐁' 녹음·AI 생성 음원(assets/drop.mp3,
  *             0.50초 · 44.1kHz 스테레오 · 128kbps · 9,194B, SFXMint 'Glass Drop Water Plop 01')으로 교체.
  *             유리잔에 물방울이 떨어지는 자연스러운 저중음 공명('퐁')에 짧은 스테레오 잔향을 -9dB로 살짝 더해 입체감을 살리고,
@@ -1944,41 +1949,41 @@
     }, SWIPE_SLIDE_MS + 60);
   }
 
-  /* ───────────── 화면 전환 효과음 — 자연 입체 물방울 '퐁' 소리(assets/drop.mp3, v1.1.19) ───────────── */
+  /* ───────────── 화면 전환 효과음 — 부드러운 종이/스와이프 '스윽~' 소리(assets/swipe.mp3, v1.1.20) ───────────── */
 
-  // 성인 ↔ 아동을 옮길 때 assets/drop.mp3(자연 입체 물방울 '퐁' 소리, 0.50초 · 44.1kHz 스테레오 · 9.2KB)을 재생한다.
-  // CC0 1.0(퍼블릭 도메인) 공개 음원 SFXMint 'Glass Drop Water Plop 01'(water-plop-01)을 원본으로 쓰고,
-  // 유리잔에 물방울 한 방울이 떨어지는 자연스러운 저중음 공명('퐁' 100~300Hz + 유리잔 울림)과 뒤따르는 작은 물방울 소리(1~3kHz)를
-  // 그대로 살렸다. 원본이 이중 모노라 짧은 스테레오 방(초기 반사 + 잔향)을 -9dB로 살짝 더해 입체감을 주고(L/R 상관 0.87),
-  // 앞무음 57ms를 잘라 전환 즉시 반응하게 다듬었다(총 0.50초, 피크 -1.2dB·mean -17.4dB, v1.1.18의 합성음과 달리 자연스러운 스펙트럼).
+  // 성인 ↔ 아동을 옮길 때 assets/swipe.mp3(부드러운 '스윽~' 스와이프 후시, 0.36초 · 44.1kHz 스테레오 · 6.7KB)를 재생한다.
+  // CC0 1.0(퍼블릭 도메인) 공개 음원 SFXMint 'Papery Interface Swipe Whoosh 32 (No Reverb)'(ui-swipe-32)을 원본으로 쓰고,
+  // 리버브·에코·방 잔향은 일절 넣지 않았다(원음이 No Reverb — '지하실 울림' 없는 깔끔한 드라이 사운드).
+  // 날카로운 '쉬익/치익' 고음(4.5kHz 이상)은 lowpass=f=4500 + 하이셸 -3dB@4500Hz로 부드럽게 눌러(4.5kHz 이상 23% → 9%)
+  // 귀에 거슬리지 않게 정돈했고, 앞무음 20ms를 잘라 전환 즉시 반응하게 다듬었다(총 0.36초, 피크 -1.8dB · mean -19.5dB).
   // 미리 Audio 객체로 프리로드해 두고, 연속 전환 때는 pause() → currentTime = 0 → play()로 처음부터 겹침 없이 다시 튼다.
   // 서비스 워커가 이 파일을 오프라인 캐시에 넣어 두므로 비행기 모드에서도 그대로 들린다. 재생이 막힌 환경에서는 조용히 넘어간다.
-  var DROP_SRC = 'assets/drop.mp3';
-  var DROP_VOLUME = 0.80;
-  var dropAudio = null;
+  var SWIPE_SRC = 'assets/swipe.mp3';
+  var SWIPE_VOLUME = 0.65;
+  var swipeAudio = null;
 
-  function getDropAudio() {
-    if (dropAudio) return dropAudio;
+  function getSwipeAudio() {
+    if (swipeAudio) return swipeAudio;
     try {
-      var a = new Audio(DROP_SRC);
+      var a = new Audio(SWIPE_SRC);
       a.preload = 'auto';
-      a.volume = DROP_VOLUME;
-      dropAudio = a;
-    } catch (e) { dropAudio = null; }
-    return dropAudio;
+      a.volume = SWIPE_VOLUME;
+      swipeAudio = a;
+    } catch (e) { swipeAudio = null; }
+    return swipeAudio;
   }
 
-  function preloadDropSound() {
+  function preloadSwipeSound() {
     try {
-      var a = getDropAudio();
+      var a = getSwipeAudio();
       if (a && a.load) a.load();
     } catch (e) { /* 프리로드 실패는 무시 */ }
   }
 
   function playSwipeSound(dir) {
-    // dir('toChild'/'toAdult')는 예전 합성음의 톤 구분용이었고, 물방울 파일은 한 가지 소리라 받기만 한다.
+    // dir('toChild'/'toAdult')는 예전 합성음의 톤 구분용이었고, 스와이프 파일은 한 가지 소리라 받기만 한다.
     try {
-      var a = getDropAudio();
+      var a = getSwipeAudio();
       if (!a) return;
       try { a.pause(); } catch (e) { /* ignore */ }
       try { a.currentTime = 0; } catch (e) { /* ignore */ }
@@ -3114,13 +3119,13 @@
     }
     document.title = APP_TITLE;
     render();
-    preloadDropSound();
+    preloadSwipeSound();
     registerSW();
   }
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.19',
+    version: '1.1.20',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
