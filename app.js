@@ -1,7 +1,7 @@
-/* 하루안부 — app.js (v1.1.6)
+/* 하루안부 — app.js (v1.1.7)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 외부 서버 전송·회원가입·외부 API 호출 없음.
- * v1.1.6 — 안드로이드·삼성 인터넷 음성 인식 중복 단어 제거(mergeSpoken · 모바일 continuous=false)
+ * v1.1.7 — 성인 ↔ 아동 화면 좌우 스와이프 전환(세로 스크롤·입력칸·모달에서는 동작하지 않음) + 밀려 들어오는 전환 효과
  */
 (function () {
   'use strict';
@@ -1607,7 +1607,26 @@
     try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
   }
 
+  var slideAnimTimer = null;
+
+  // 성인 ↔ 아동을 옮길 때 새 화면이 옆에서 살짝 밀려 들어오는 효과.
+  // side: 'from-right'(아동으로 — 왼쪽으로 밀었을 때) / 'from-left'(성인으로 — 오른쪽으로 밀었을 때)
+  function animateViewSlide(side) {
+    var main = $('#appMain');
+    if (!main) return;
+    main.classList.remove('slide-from-left', 'slide-from-right');
+    void main.offsetWidth; // 같은 효과를 연달아 재생해도 처음부터 다시 시작
+    if (slideAnimTimer) { clearTimeout(slideAnimTimer); slideAnimTimer = null; }
+    if (side !== 'from-left' && side !== 'from-right') return;
+    main.classList.add('slide-' + side);
+    slideAnimTimer = setTimeout(function () {
+      main.classList.remove('slide-from-left', 'slide-from-right');
+      slideAnimTimer = null;
+    }, 320);
+  }
+
   function setView(view) {
+    var prev = state.view;
     if (view !== state.view) stopVoiceIfListening();
     state.view = view;
     state.ui.view = view;
@@ -1615,6 +1634,9 @@
     document.title = APP_TITLE;
     render();
     resetScroll();
+    if (prev !== view && (view === 'adult' || view === 'child')) {
+      animateViewSlide(view === 'child' ? 'from-right' : 'from-left');
+    }
   }
 
   function openSummary(scope) {
@@ -2464,6 +2486,53 @@
     }
   }
 
+  /* ───────────── 좌우 스와이프: 성인 ↔ 아동 전환 ───────────── */
+
+  // 손가락으로 화면을 쓱 밀면 성인 ↔ 아동을 옮긴다.
+  // 세로 스크롤 · 입력칸/글상자 안의 커서 이동 · 모달/첫 안내/요약표가 열려 있을 때는 동작하지 않는다.
+  var SWIPE_MIN_X = 64;       // 가로로 이만큼(px) 이상 밀어야 함
+  var SWIPE_DOMINANCE = 1.5;  // 가로 이동이 세로 이동보다 1.5배 이상 커야 함
+  var SWIPE_MAX_Y = 90;       // 세로로 90px 미만으로 움직였거나
+  var SWIPE_MAX_MS = 800;     // 0.8초 안에 끝낸 손짓만
+  var swipeStart = null;
+
+  function isSwipeBlockedTarget(el) {
+    if (!el || !el.closest) return false;
+    return !!el.closest('input, textarea, select, [contenteditable="true"]');
+  }
+
+  function onTouchStart(e) {
+    swipeStart = null;
+    if (e.touches.length !== 1) return;
+    if (state.view !== 'adult' && state.view !== 'child') return;
+    if (state.modal) return;
+    if (isSwipeBlockedTarget(e.target)) return;
+    var t = e.touches[0];
+    swipeStart = { x: t.clientX, y: t.clientY, t: e.timeStamp || Date.now() };
+  }
+
+  function onTouchEnd(e) {
+    var s = swipeStart;
+    swipeStart = null;
+    if (!s) return;
+    if (state.view !== 'adult' && state.view !== 'child') return;
+    if (state.modal) return;
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var dx = t.clientX - s.x;
+    var dy = t.clientY - s.y;
+    var dt = (e.timeStamp || Date.now()) - s.t;
+    if (Math.abs(dx) < SWIPE_MIN_X) return;
+    if (Math.abs(dx) <= Math.abs(dy) * SWIPE_DOMINANCE) return;
+    if (!(Math.abs(dy) < SWIPE_MAX_Y || dt < SWIPE_MAX_MS)) return;
+    if (dx < 0 && state.view === 'adult') setView('child');
+    else if (dx > 0 && state.view === 'child') setView('adult');
+  }
+
+  function onTouchCancel() {
+    swipeStart = null;
+  }
+
   function onKeydown(e) {
     if (e.key === 'Escape' && state.modal) {
       if (state.modal.type === 'onboarding') return;
@@ -2495,6 +2564,12 @@
     document.addEventListener('input', onDocInput);
     document.addEventListener('change', onDocChange);
     document.addEventListener('keydown', onKeydown);
+    var mainEl = $('#appMain');
+    if (mainEl) {
+      mainEl.addEventListener('touchstart', onTouchStart, { passive: true });
+      mainEl.addEventListener('touchend', onTouchEnd, { passive: true });
+      mainEl.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    }
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
       deferredPrompt = e;
@@ -2520,7 +2595,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.6',
+    version: '1.1.7',
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,
     buildSummaryText: function (scope) { return buildSummaryText(scope); },
