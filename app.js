@@ -1,6 +1,9 @@
-/* 하루안부 — app.js (v1.1.12)
+/* 하루안부 — app.js (v1.1.13)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.13 — 증상 섹션의 복수 선택 안내 문구 제거·[+ 더보기 (30종/18종)]을 섹션 제목 바로 옆에 배치,
+ *             본문 맨 아래 [💬 사용해보니 어떠신가요? 의견 남기기] 14px·46px 알약 버튼,
+ *             1장 요약표 하단 [💬 사용 의견 남기기] 보조 알약 버튼, 화면 전환 효과음 → 2단 기계식 카메라 셔터음 '찰칵!'(Web Audio API 합성)
  * v1.1.12 — 앱 내 피드백 팝업([💬 의견 남기기]·[i] 안내의 [💬 바로 의견 남기기]): 만족도·사용 화면 칩 + 자유 의견(200자)
  *             → Google Forms no-cors POST(설문 3값만, 체온·증상·메모 등 건강 기록은 전송 안 함), 완료 확인 시트·실패 안내,
  *             만든 사람 실명·소속 표시와 외부 링크 제거
@@ -915,10 +918,10 @@
       '<div class="chip-row" role="group" aria-label="어젯밤 수면 시간">' + sleepHtml + '</div>' +
       '<div class="chip-row" role="group" aria-label="오늘 컨디션">' + condHtml + '</div></section>' +
       '<section class="card"><div class="card-head">' +
-      '<h2>어디가 불편하신가요? <small>(여러 개 선택)</small></h2>' +
+      '<h2>어디가 불편하신가요?</h2>' +
       '<button type="button" class="more-btn" data-action="toggleAdultMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (30종)' : '+ 더보기 (30종)') + '</button></div>' +
       adultSymSections(f.symptoms, 'pre', more) +
-      '<p class="hint">' + (more ? '항목을 누르면 바로 선택/해제돼요. 접으려면 오른쪽 위 [접기 ▲]를 누르세요.' : '↕ [+ 더보기]를 누르면 호흡기·소화·통증·기분·피부 항목까지 펼쳐져요.') + '</p></section>' +
+      '<p class="hint">' + (more ? '항목을 누르면 바로 선택/해제돼요. 접으려면 제목 옆 [접기 ▲]를 누르세요.' : '↕ [+ 더보기]를 누르면 호흡기·소화·통증·기분·피부 항목까지 펼쳐져요.') + '</p></section>' +
       noteCardHtml({
         id: 'adultNote', model: 'adultPreNote', scope: 'adultPre', value: f.note,
         placeholder: '오늘 몸이 어땠는지 편하게 적어 주세요&#10;예) 어젯밤 2시에 깨서 다시 못 잤어요'
@@ -946,7 +949,7 @@
       '<p class="modal-note">시각을 바꾸지 않으면 저장하는 순간의 시각으로 기록돼요.</p></section>' +
       '<section class="card"><h2>약 먹은 뒤 몸 상태</h2>' +
       '<div class="chip-row" role="group" aria-label="약 먹은 뒤 컨디션">' + condHtml + '</div>' +
-      '<div class="card-head" style="margin-top:12px;margin-bottom:10px"><h2 style="font-size:13.5px">나타난 증상·변화 <small>(여러 개 선택)</small></h2>' +
+      '<div class="card-head" style="margin-top:12px;margin-bottom:10px"><h2 style="font-size:13.5px">나타난 증상·변화</h2>' +
       '<button type="button" class="more-btn" data-action="toggleAdultMore" aria-expanded="' + more + '">' + (more ? '접기 ▲ (30종)' : '+ 더보기 (30종)') + '</button></div>' +
       adultSymSections(f.symptoms, 'post', more) + '</section>' +
       noteCardHtml({
@@ -1137,12 +1140,13 @@
       '<section class="list-card"><h2>최근 기록</h2>' + listHtml + '</section>' + makerCreditHtml();
   }
 
-  // 입력 화면(성인·아동) 본문 스크롤 맨 아래의 [💬 의견 남기기] — 누르면 피드백 팝업이 열린다.
+  // 입력 화면(성인·아동) 본문 스크롤 맨 아래의 [💬 사용해보니 어떠신가요? 의견 남기기] — 누르면 피드백 팝업이 열린다.
+  // v1.1.13: 14px·800 굵기·높이 46px 알약 버튼(성인 틸 테두리+스카이 배경 / 아동 테라코타 테두리+살구 배경).
   // v1.1.12부터 만든 사람 실명·소속 표시는 두지 않는다.
   function makerCreditHtml() {
     return '<div class="fb-credit-row">' +
       '<button type="button" class="fb-credit-link" data-action="feedback">' +
-      '<span class="fb-bubble" aria-hidden="true">💬</span> <span class="fb-c-txt">의견 남기기</span></button></div>';
+      '<span class="fb-bubble" aria-hidden="true">💬</span><span class="fb-c-txt">사용해보니 어떠신가요? 의견 남기기</span></button></div>';
   }
 
   /* ───────────── 타임라인 · 요약표 ───────────── */
@@ -1320,6 +1324,8 @@
       '<p class="sum-disclaimer">* 이 화면은 환자·보호자가 사실만 기록한 메모이며, 의학적 판단·진단·해석을 포함하지 않습니다.</p>' +
       '</div>' +
       '<div class="sum-actions">' +
+      // v1.1.13 — 요약표 확인 직후 바로 피드백 팝업을 열 수 있는 보조 알약 버튼(13px·700·높이 36px·민트 #2c766c)
+      '<button type="button" class="sum-fb-link" data-action="feedback"><span class="fb-bubble" aria-hidden="true">💬</span> 사용 의견 남기기</button>' +
       '<button type="button" class="btn-ghost" data-action="closeSummary">돌아가기</button>' +
       '<button type="button" class="btn-main" data-action="sumCopy">텍스트 복사</button>' +
       '</div>';
@@ -1920,11 +1926,24 @@
     }, SWIPE_SLIDE_MS + 60);
   }
 
-  /* ───────────── 화면 전환 효과음 (Web Audio API 합성 · 외부 파일 없음) ───────────── */
+  /* ───────────── 화면 전환 효과음 — 2단 기계식 카메라 셔터음 '찰칵!' (Web Audio API 합성 · 외부 파일 없음, v1.1.13) ───────────── */
 
-  // 성인 ↔ 아동을 옮길 때 귀에 거슬리지 않는 아주 짧고 부드러운 소리(약 70ms)를 직접 합성한다.
-  // 오디오 파일·네트워크 요청은 쓰지 않으며, AudioContext가 없는 환경에서도 조용히 넘어간다.
+  // 성인 ↔ 아동을 옮길 때 외부 오디오 파일 없이 Web Audio API로 합성한 2단 기계식 셔터음을 낸다.
+  //   ① '찰' (0ms)   — 밴드패스 필터링 노이즈 버스트(약 26ms) + 높은 톤 클릭(2.1→1.45kHz)
+  //   ② '칵' (+66ms) — 낮은 노이즈 버스트(약 42ms) + 낮은 톤 클릭(1.0→0.6kHz) + 짧은 몸통 울림(190→120Hz)
+  // 아동으로 갈 땐 밝게(×1), 성인으로 갈 땐 한 톤 낮게(×0.86). 전체 약 0.13초, AudioContext가 없는 환경에서는 조용히 넘어간다.
   var audioCtx = null;
+  var shutterNoise = null;
+
+  function getShutterNoise(ctx) {
+    if (shutterNoise && shutterNoise.sampleRate === ctx.sampleRate) return shutterNoise;
+    var len = Math.max(1, Math.floor(ctx.sampleRate * 0.08));
+    shutterNoise = ctx.createBuffer(1, len, ctx.sampleRate);
+    var data = shutterNoise.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    return shutterNoise;
+  }
+
   function playSwipeSound(dir) {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -1935,27 +1954,59 @@
         var resumed = audioCtx.resume();
         if (resumed && resumed.catch) resumed.catch(function () { /* ignore */ });
       }
-      var toChild = dir !== 'toAdult';
-      var f1 = toChild ? 440 : 523;   // 아동으로: 440→554Hz(올라가는 3도) / 성인으로: 523→415Hz(내려가는 소리)
-      var f2 = toChild ? 554 : 415;
-      var now = audioCtx.currentTime + 0.005;
-      var dur = 0.07;
-      var peak = 0.07;
-      var osc = audioCtx.createOscillator();
-      var gain = audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f1, now);
-      osc.frequency.exponentialRampToValueAtTime(f2, now + 0.055);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(peak, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + dur + 0.005);
-      osc.onended = function () {
-        try { osc.disconnect(); gain.disconnect(); } catch (e) { /* ignore */ }
-      };
+      var k = dir === 'toAdult' ? 0.86 : 1;   // 성인 이동은 한 톤 낮게(×0.86), 아동 이동은 밝게(×1)
+      var now = audioCtx.currentTime + 0.004;
+
+      // 밴드패스 필터를 통과한 노이즈 버스트 — 셔터 블레이드가 스치는 '찰/칵' 소리
+      function noiseBurst(t0, dur, centerHz, q, peak) {
+        var src = audioCtx.createBufferSource();
+        src.buffer = getShutterNoise(audioCtx);
+        var bp = audioCtx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(centerHz, t0);
+        bp.Q.setValueAtTime(q, t0);
+        var g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(audioCtx.destination);
+        src.start(t0, 0, dur + 0.01);
+        src.stop(t0 + dur + 0.005);
+        src.onended = function () {
+          try { src.disconnect(); bp.disconnect(); g.disconnect(); } catch (e) { /* ignore */ }
+        };
+      }
+
+      // 톤 클릭·몸통 울림 — frequencies setValueAtTime → exponentialRampToValueAtTime
+      function tone(t0, type, f1, f2, dur, peak) {
+        var osc = audioCtx.createOscillator();
+        var g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, t0);
+        osc.frequency.exponentialRampToValueAtTime(f2, t0 + dur * 0.8);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.005);
+        osc.onended = function () {
+          try { osc.disconnect(); g.disconnect(); } catch (e) { /* ignore */ }
+        };
+      }
+
+      // ① '찰' — 미러가 올라가는 짧고 밝은 소리
+      noiseBurst(now, 0.026, 2600 * k, 0.9, 0.16);
+      tone(now, 'triangle', 2100 * k, 1450 * k, 0.022, 0.08);
+
+      // ② '칵' — 약 66ms 뒤 셔터가 닫히는 낮고 묵직한 소리
+      var t2 = now + 0.066;
+      noiseBurst(t2, 0.042, 1150 * k, 1.1, 0.18);
+      tone(t2, 'triangle', 1000 * k, 600 * k, 0.03, 0.10);
+      tone(t2, 'sine', 190 * k, 120 * k, 0.062, 0.12);
     } catch (e) { /* 소리는 없어도 화면 전환은 그대로 */ }
   }
 
@@ -3091,7 +3142,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.12',
+    version: '1.1.13',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
