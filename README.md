@@ -89,6 +89,7 @@ python3 -m http.server 8000
   - `app.js`: 머리말·`window.HaruAnbu.version = '1.1.18'`, `DROP_SRC`/`DROP_VOLUME = 0.85` 유지
   - `index.html` `?v=1.1.18`(styles.css·app.js), `styles.css` 머리말 `(v1.1.18)`(CSS 변경 없음), `sw.js` `VERSION = 'ha-v1.1.18'`·`?v=1.1.18` 쿼리
   - 헤드리스 Chromium(Playwright) **828개 점검 전부 통과**(FAIL 0 · 콘솔 오류 0 · 외부 요청 0 · 404 0): `work/haru-anbu-tests/last_run_v1118.log` — 버전·볼륨 `0.85`·`drop.mp3` 무결성(5,432B · SHA-256 `2e5fdaecb93d7fcebed93208e4ba2fad36375862bb0cda25cad4dc2e0b3c4284` · 0.28초)·SW 캐시 `ha-v1.1.18` 기대값 갱신, 오프라인 캐시 재생(duration ≈ 0.28s) 확인
+  - GitHub Pages 라이브 검증: `index.html`·`app.js`·`styles.css`·`sw.js`·`privacy.html`·`assets/drop.mp3` 로컬↔라이브 SHA-256 전부 일치(`work/haru-anbu-tests/live_check_v1118.log`), 라이브 Chromium에서 버전 `1.1.18`·`drop.mp3` 프리로드(볼륨 0.85 · 0.28초)·전환 재생·SW 캐시 `ha-v1.1.18`·외부 요청 0·오류 0 확인(`live_check_v1118_browser.log`)
 
 - **v1.1.17 물방울 '퐁당' 소리 스마트폰 스피커 음량·명료도 보강 — 맑고 또렷하게 잘 들리는 소리**
   - 피드백: 스마트폰 스피커에서 물방울 '퐁당' 소리가 너무 작아 거의 들리지 않는다 → v1.1.16 음원(360~1020Hz · `peak −6.4dB` · `mean −22.1dB` · 재생 볼륨 `0.45`)은 소형 스피커가 잘 내지 못하는 낮은 음역대에 음량도 작았다
