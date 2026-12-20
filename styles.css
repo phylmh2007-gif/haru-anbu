@@ -1,7 +1,8 @@
-/* 하루안부 — styles.css (v1.1.9)
+/* 하루안부 — styles.css (v1.1.10)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.10 — 아동 '오늘 체온' 카드 [초기화] 버튼(체온 기록이 있을 때만 표시), 큰 버튼형 시각 선택기(빠른 칩·오전/오후·시/분 스텝)
  * v1.1.9 — 손끝을 따라오는 스와이프 드래그(touch-action: pan-y pinch-zoom), 0.30s 부드러운 화면 전환·스프링백
  * v1.1.8 — 메모 노트 카드(불릿 줄바꿈·글자 수·비우기), 모바일 다크 모드 자동 반전 방지(color-scheme: light only)
  */
@@ -1225,6 +1226,47 @@ a:focus-visible {
   margin-bottom: 4px;
 }
 
+.graph-head-l {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.graph-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+}
+
+/* 오늘 체온 카드 [초기화] — 체온 기록이 1개 이상일 때만 보인다. 손가락으로 누르기 편한 높이(32px). */
+.temp-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  border: 1.2px solid var(--line);
+  background: #fff;
+  color: var(--sub);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.temp-reset svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.temp-reset:active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
 .graph-title {
   font-size: 13.5px;
   font-weight: 850;
@@ -1366,35 +1408,204 @@ a:focus-visible {
   margin-left: auto;
 }
 
-.temp-time {
+.tp-caption {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 2px 6px;
+  margin-top: 11px;
   font-size: 11.5px;
-  font-weight: 650;
   color: var(--muted);
-  width: 100%;
-  margin-top: 2px;
 }
 
-.temp-time .tt-label {
-  white-space: nowrap;
-}
-
-.temp-time .tt-note {
-  white-space: nowrap;
-  opacity: 0.9;
-}
-
-.temp-time input[type="time"] {
-  border: 1.2px solid var(--line);
-  border-radius: 10px;
-  background: var(--accent-softer);
-  padding: 5px 7px;
-  font-size: 12.5px;
+.tp-caption-label {
   font-weight: 700;
   color: var(--sub);
+}
+
+.tp-caption-hint {
+  font-weight: 400;
+  opacity: 0.92;
+}
+
+/* ───────── 큰 버튼형 시각 선택기 (v1.1.10) ─────────
+ * 색은 .time-pick 안에서만 쓰는 --tp-* 값을 쓴다. 모달(#modalRoot)은 .phone 밖이라 테마 변수를 받지 못하므로
+ * 기본(스카이·틸)을 여기서 정하고, 아동 화면(.phone[data-theme="child"] .time-pick)과 아동 모달(.tp-child)에서 피치 톤으로 바꾼다. */
+.time-pick {
+  --tp-bg: #f2f9fc;
+  --tp-card: #ffffff;
+  --tp-line: #d9e7ee;
+  --tp-ink: #17313d;
+  --tp-sub: #4b6774;
+  --tp-muted: #7b94a1;
+  --tp-accent: #2b6c84;
+  --tp-accent-deep: #235a70;
+  --tp-accent-ink: #1f566b;
+  --tp-accent-soft: #e2f0f6;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 9px 9px 10px;
+  border: 1px solid var(--tp-line);
+  border-radius: 16px;
+  background: var(--tp-bg);
+}
+
+.phone[data-theme="child"] .time-pick,
+.time-pick.tp-child {
+  --tp-bg: #fff5ef;
+  --tp-card: #ffffff;
+  --tp-line: #f1e0d4;
+  --tp-ink: #3e2a24;
+  --tp-sub: #6d574e;
+  --tp-muted: #a08b80;
+  --tp-accent: #eb8668;
+  --tp-accent-deep: #d66c4e;
+  --tp-accent-ink: #b8543a;
+  --tp-accent-soft: #fdebe2;
+}
+
+.tp-quick {
+  display: flex;
+  gap: 5px;
+}
+
+.tp-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0 2px;
+  border-radius: 999px;
+  border: 1.2px solid var(--tp-line);
+  background: var(--tp-card);
+  color: var(--tp-sub);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tp-chip:active {
+  background: var(--tp-accent-soft);
+  border-color: var(--tp-accent);
+  color: var(--tp-accent-ink);
+}
+
+.tp-face {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tp-ampm {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--tp-line);
+  background: var(--tp-card);
+}
+
+.tp-seg {
+  min-width: 48px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tp-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tp-seg.on {
+  background: var(--tp-accent);
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(43, 108, 132, 0.22);
+}
+
+.phone[data-theme="child"] .time-pick .tp-seg.on,
+.time-pick.tp-child .tp-seg.on {
+  box-shadow: 0 2px 6px rgba(222, 116, 87, 0.24);
+}
+
+.tp-read {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  color: var(--tp-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tp-read-num {
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.3px;
+}
+
+.tp-read-colon {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--tp-accent-deep);
+  padding: 0 1px;
+}
+
+.tp-steps {
+  display: flex;
+  gap: 6px;
+}
+
+.tp-stepgroup {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 13px;
+  border: 1px solid var(--tp-line);
+  background: var(--tp-card);
+}
+
+.tp-step {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  border: 1.3px solid var(--tp-line);
+  background: var(--tp-bg);
+  color: var(--tp-accent-ink);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tp-step:active {
+  background: var(--tp-accent-soft);
+  border-color: var(--tp-accent);
+}
+
+.tp-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--tp-ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 /* 해열제 카드 */
@@ -2935,6 +3146,16 @@ a:focus-visible {
 .step-btn { font-weight: 800; }
 .temp-time { font-weight: 400; }
 .temp-time input[type="time"] { font-weight: 400; }
+.temp-reset { font-weight: 700; font-size: 11.5px; }
+.tp-caption { font-weight: 400; font-size: 11.5px; }
+.tp-caption-label { font-weight: 700; }
+.tp-caption-hint { font-weight: 400; }
+.tp-chip { font-weight: 700; font-size: 12px; }
+.tp-seg { font-weight: 700; font-size: 12.5px; }
+.tp-seg.on { font-weight: 800; }
+.tp-read-num, .tp-read-colon { font-weight: 800; }
+.tp-step { font-weight: 800; }
+.tp-val { font-weight: 800; }
 
 .med-name { font-weight: 700; font-size: 13.5px; letter-spacing: -0.1px; }
 .med-name small { font-weight: 400; }
@@ -3176,6 +3397,10 @@ a:focus-visible {
     font-size: 11px;
     padding: 5px 8px;
   }
+  .tp-chip { font-size: 11px; }
+  .tp-step { width: 38px; height: 40px; }
+  .tp-val { font-size: 13.5px; }
+  .tp-read-num { font-size: 23px; }
   .sum-title {
     font-size: 18.5px;
     letter-spacing: -0.5px;

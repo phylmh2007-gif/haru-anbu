@@ -1,6 +1,8 @@
-/* 하루안부 — app.js (v1.1.9)
+/* 하루안부 — app.js (v1.1.10)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 외부 서버 전송·회원가입·외부 API 호출 없음.
+ * v1.1.10 — 아동 '오늘 체온' 카드 [초기화] 버튼(확인 모달 → 체온 기록 비움), 큰 버튼으로 시각 맞추기(지금·30분 전·1시간 전·2시간 전 + 오전/오후·시·분 스텝),
+ *             휴대폰 기본 시계판(네이티브 시각 입력) 제거 — 체온·해열제·성인 약 경과 시각 모두 같은 선택기, 저장 값은 기존 'HH:MM' 그대로
  * v1.1.9 — 손끝을 따라오는 축 고정 실시간 스와이프 드래그·스프링백·0.30s 부드러운 전환, 화면 전환 효과음(Web Audio API 합성)
  */
 (function () {
@@ -413,6 +415,114 @@
     return d;
   }
 
+  /* ───────────── 시각 선택 (v1.1.10) ─────────────
+   * 휴대폰 기본 시계판(다이얼)은 손가락으로 돌려 맞추기 어렵고,
+   * 길게 늘어선 휠도 헷갈린다는 의견에 따라 큰 버튼으로 시각을 맞춘다.
+   *   · 빠른 칩: 지금 · 30분 전 · 1시간 전 · 2시간 전
+   *   · 오전/오후 토글 · 시(1시간씩) · 분(5분씩) −/+ 큰 버튼
+   * 저장하는 값은 기존과 똑같은 24시간 'HH:MM' 문자열이라 resolveTimeInput()이 그대로 읽는다. */
+  var TP_IDS = { childTemp: 'tempTimePicker', adultPost: 'adultMedTimePicker', medLog: 'medLogTimePicker' };
+  var TP_QUICK = [
+    { mins: 0, label: '지금' },
+    { mins: -30, label: '30분 전' },
+    { mins: -60, label: '1시간 전' },
+    { mins: -120, label: '2시간 전' }
+  ];
+
+  function tpGetRaw(target) {
+    if (target === 'childTemp') return state.form.child.tempTime;
+    if (target === 'adultPost') return state.form.adultPost.medTime;
+    if (target === 'medLog') return state.modal ? state.modal.time : '';
+    return '';
+  }
+  function tpSetValue(target, hm) {
+    if (target === 'childTemp') state.form.child.tempTime = hm;
+    else if (target === 'adultPost') state.form.adultPost.medTime = hm;
+    else if (target === 'medLog' && state.modal) state.modal.time = hm;
+  }
+  function parseHM(hm) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || ''));
+    if (!m) return null;
+    var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+    if (h > 23 || mi > 59) return null;
+    return { h: h, m: mi };
+  }
+  // 화면에 보여 줄 값: 사용자가 아직 바꾸지 않았으면 지금 시각(저장할 때도 '지금'을 쓴다).
+  function tpValue(target) {
+    return tpGetRaw(target) || nowHM();
+  }
+  function tpSplit(hm) {
+    return parseHM(hm) || parseHM(nowHM()) || { h: 0, m: 0 };
+  }
+  function tpParts(hm) {
+    var p = tpSplit(hm);
+    var h12 = p.h % 12;
+    if (h12 === 0) h12 = 12;
+    return { h24: p.h, m: p.m, ampm: p.h >= 12 ? 'pm' : 'am', h12: h12 };
+  }
+  function tpCommit(target, h24, m) {
+    tpSetValue(target, pad2(h24) + ':' + pad2(m));
+    render();
+  }
+  function tpQuick(target, mins) {
+    var d = new Date(Date.now() + mins * 60000);
+    tpCommit(target, d.getHours(), d.getMinutes());
+  }
+  function tpSetAmpm(target, ampm) {
+    var p = tpParts(tpValue(target));
+    var h24 = (ampm === 'pm' ? 12 : 0) + (p.h12 % 12);
+    tpCommit(target, h24, p.m);
+  }
+  function tpStepHour(target, dir) {
+    var p = tpParts(tpValue(target));
+    var h12 = dir > 0 ? (p.h12 === 12 ? 1 : p.h12 + 1) : (p.h12 === 1 ? 12 : p.h12 - 1);
+    var h24 = (p.ampm === 'pm' ? 12 : 0) + (h12 % 12);
+    tpCommit(target, h24, p.m);
+  }
+  function tpStepMin(target, dir) {
+    var p = tpParts(tpValue(target));
+    var m;
+    if (dir > 0) m = p.m % 5 === 0 ? p.m + 5 : Math.ceil(p.m / 5) * 5;
+    else m = p.m % 5 === 0 ? p.m - 5 : Math.floor(p.m / 5) * 5;
+    if (m >= 60) m = 0;
+    if (m < 0) m = 55;
+    tpCommit(target, p.h24, m);
+  }
+  function timePickerHtml(target, opts) {
+    opts = opts || {};
+    var p = tpParts(tpValue(target));
+    var quick = TP_QUICK.map(function (q) {
+      return '<button type="button" class="tp-chip" data-action="tpQuick" data-tp="' + target + '" data-mins="' + q.mins + '">' + q.label + '</button>';
+    }).join('');
+    var seg =
+      '<div class="tp-ampm" role="group" aria-label="오전 오후 선택">' +
+      '<button type="button" class="tp-seg' + (p.ampm === 'am' ? ' on' : '') + '" data-action="tpAmpm" data-tp="' + target + '" data-ampm="am" aria-pressed="' + (p.ampm === 'am') + '">오전</button>' +
+      '<button type="button" class="tp-seg' + (p.ampm === 'pm' ? ' on' : '') + '" data-action="tpAmpm" data-tp="' + target + '" data-ampm="pm" aria-pressed="' + (p.ampm === 'pm') + '">오후</button>' +
+      '</div>';
+    var read =
+      '<div class="tp-read" aria-live="polite" aria-label="' + (p.ampm === 'pm' ? '오후' : '오전') + ' ' + p.h12 + '시 ' + pad2(p.m) + '분">' +
+      '<span class="tp-read-num">' + p.h12 + '</span><span class="tp-read-colon">:</span><span class="tp-read-num">' + pad2(p.m) + '</span>' +
+      '</div>';
+    var steps =
+      '<div class="tp-steps">' +
+      '<div class="tp-stepgroup" role="group" aria-label="시 조정">' +
+      '<button type="button" class="tp-step" data-action="tpHour" data-tp="' + target + '" data-dir="-1" aria-label="시를 하나 줄이기">−</button>' +
+      '<span class="tp-val tp-val-h">' + p.h12 + '시</span>' +
+      '<button type="button" class="tp-step" data-action="tpHour" data-tp="' + target + '" data-dir="1" aria-label="시를 하나 늘리기">+</button>' +
+      '</div>' +
+      '<div class="tp-stepgroup" role="group" aria-label="분 조정">' +
+      '<button type="button" class="tp-step" data-action="tpMin" data-tp="' + target + '" data-dir="-1" aria-label="분을 5분 줄이기">−</button>' +
+      '<span class="tp-val tp-val-m">' + pad2(p.m) + '분</span>' +
+      '<button type="button" class="tp-step" data-action="tpMin" data-tp="' + target + '" data-dir="1" aria-label="분을 5분 늘리기">+</button>' +
+      '</div>' +
+      '</div>';
+    return '<div class="time-pick' + (opts.tone === 'child' ? ' tp-child' : '') + '" id="' + TP_IDS[target] + '" role="group" aria-label="' + esc(opts.label || '시각 선택') + '">' +
+      '<div class="tp-quick">' + quick + '</div>' +
+      '<div class="tp-face">' + seg + read + '</div>' +
+      steps +
+      '</div>';
+  }
+
   /* ───────────── 상태 · 저장 ───────────── */
 
   function defaultAdult() {
@@ -809,8 +919,8 @@
       '<section class="card"><h2>복용한 약</h2>' +
       '<div class="field"><label class="field-label" for="adultMedName">약 이름 <span class="f-hint">(선택)</span></label>' +
       '<input class="text-input" id="adultMedName" data-model="adultPostMedName" type="text" maxlength="30" placeholder="예) 처방약 1정, 타이레놀 1정" value="' + esc(f.medName) + '"></div>' +
-      '<div class="field" style="margin-bottom:0"><label class="field-label" for="adultMedTime">복용 시각</label>' +
-      '<input class="text-input" id="adultMedTime" data-model="adultPostMedTime" type="time" value="' + esc(f.medTime || nowHM()) + '" style="max-width:150px"></div>' +
+      '<div class="field" style="margin-bottom:0"><label class="field-label">복용 시각</label>' +
+      timePickerHtml('adultPost', { label: '약 복용 시각' }) + '</div>' +
       '<p class="modal-note">시각을 바꾸지 않으면 저장하는 순간의 시각으로 기록돼요.</p></section>' +
       '<section class="card"><h2>약 먹은 뒤 몸 상태</h2>' +
       '<div class="chip-row" role="group" aria-label="약 먹은 뒤 컨디션">' + condHtml + '</div>' +
@@ -969,9 +1079,15 @@
         }).join('')
       : '<p class="empty-note">아직 기록이 없어요. 체온·해열제·증상을 남기면 여기에 시간순으로 쌓여요.</p>';
 
+    var resetBtn = all.length
+      ? '<button type="button" class="temp-reset" data-action="askResetTemp" aria-label="체온 기록 초기화">' +
+        '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span>초기화</span></button>'
+      : '';
+
     el.innerHTML =
       '<section class="card graph-card">' +
-      '<div class="graph-head"><div><div class="graph-title">' + esc(name) + ' ' + titleLabel + '</div>' + maxInfo + '</div>' +
+      '<div class="graph-head"><div class="graph-head-l"><div class="graph-title-row"><div class="graph-title">' + esc(name) + ' ' + titleLabel + '</div>' + resetBtn + '</div>' + maxInfo + '</div>' +
       '<div class="graph-cur"><span class="temp-big' + (latest ? (latest.value >= 38.0 ? ' hot' : '') : ' none') + '">' + (latest ? latest.value.toFixed(1) + '°C' : '—') + '</span>' +
       '<span class="temp-trend ' + tr.cls + '">' + tr.text + '</span></div></div>' +
       graphHtml +
@@ -981,8 +1097,10 @@
       '<span class="temp-unit">℃</span>' +
       '<button type="button" class="step-btn" data-action="tempPlus" aria-label="0.1도 올리기">+</button>' +
       '<button type="button" class="temp-save" data-action="saveTemp">기록</button>' +
-      '<label class="temp-time"><span class="tt-label">시각</span> <input type="time" id="tempTime" data-model="childTempTime" value="' + esc(f.tempTime || nowHM()) + '"> <span class="tt-note">바꾸지 않으면 저장 시각</span></label>' +
-      '</div></section>' +
+      '</div>' +
+      '<div class="tp-caption"><span class="tp-caption-label">기록 시각</span><span class="tp-caption-hint">바꾸지 않으면 저장할 때 시각</span></div>' +
+      timePickerHtml('childTemp', { label: '체온 기록 시각' }) +
+      '</section>' +
       '<section class="card"><h2>해열제 마지막 먹인 시각</h2>' + medItemHtml('acetaminophen') + medItemHtml('nsaid') + '</section>' +
       voiceCardHtml('child', { title: '말로 바로 남기기', placeholder: '“우리 아이 37.4도, 물 반 컵 마셨어”' }) +
       '<section class="card"><div class="card-head"><h2>아이 증상 &amp; 돌봄 체크</h2>' +
@@ -1579,10 +1697,9 @@
       : '<div class="med-hist"><h3>최근 기록</h3><p class="modal-note">이 성분의 기록이 아직 없어요.</p></div>';
     return sheetHtml(info.name + ' 기록',
       '<p class="modal-desc"><b>' + esc(info.full) + '</b> 해열제를 언제 먹였는지 사실만 적어 두면 요약표에 남아요. 복용량·추가 복용 안내는 하지 않아요.</p>' +
-      '<div class="field-row">' +
-      '<div class="field"><label for="medLogTime">먹인 시각</label><input class="text-input" id="medLogTime" data-model="medLogTime" type="time" value="' + esc(m.time || nowHM()) + '"></div>' +
-      '<div class="field" style="flex:1.4"><label for="medLogNote">메모 <span class="f-hint">(선택)</span></label><input class="text-input" id="medLogNote" data-model="medLogNote" type="text" maxlength="20" placeholder="예) 시럽 5ml" value="' + esc(m.note || '') + '"></div>' +
-      '</div>' + hist,
+      '<div class="field"><label>먹인 시각</label>' + timePickerHtml('medLog', { label: '해열제 먹인 시각', tone: 'child' }) + '</div>' +
+      '<div class="field"><label for="medLogNote">메모 <span class="f-hint">(선택)</span></label><input class="text-input" id="medLogNote" data-model="medLogNote" type="text" maxlength="20" placeholder="예) 시럽 5ml" value="' + esc(m.note || '') + '"></div>' +
+      hist,
       '<button type="button" class="btn-soft" data-action="modalClose">취소</button><button type="button" class="btn-primary child" data-action="saveMedLog">기록 저장</button>');
   }
 
@@ -1988,6 +2105,26 @@
     };
     render();
   }
+  function askResetTemp() {
+    var n = state.child.temps.length;
+    if (!n) { toast('초기화할 체온 기록이 없어요'); return; }
+    state.modal = {
+      type: 'confirm',
+      title: '체온 기록을 초기화할까요?',
+      message: '저장된 체온 기록 ' + n + '개를 모두 지우고 그래프를 처음 상태로 되돌려요. 지우면 되돌릴 수 없어요.',
+      confirmLabel: '지우기',
+      danger: true,
+      onOk: function () {
+        state.child.temps = [];
+        state.form.child.tempTime = '';
+        saveChild();
+        render();
+        toast('체온 기록을 초기화했어요');
+      }
+    };
+    render();
+  }
+
   function askClearAll() {
     state.modal = {
       type: 'confirm', title: '모든 기록을 지울까요?',
@@ -2482,6 +2619,11 @@
       case 'tempMinus': stepTemp(-0.1); break;
       case 'tempPlus': stepTemp(0.1); break;
       case 'saveTemp': saveTempFromInput(); break;
+      case 'askResetTemp': askResetTemp(); break;
+      case 'tpQuick': tpQuick(d.tp, parseInt(d.mins, 10) || 0); break;
+      case 'tpAmpm': tpSetAmpm(d.tp, d.ampm === 'pm' ? 'pm' : 'am'); break;
+      case 'tpHour': tpStepHour(d.tp, parseInt(d.dir, 10) < 0 ? -1 : 1); break;
+      case 'tpMin': tpStepMin(d.tp, parseInt(d.dir, 10) < 0 ? -1 : 1); break;
       case 'medNow': addMedNow(d.ing); break;
       case 'medLog': openMedLog(d.ing); break;
       case 'saveMedLog': saveMedLog(); break;
@@ -2782,7 +2924,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.9',
+    version: '1.1.10',
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
     mergeSpoken: mergeSpoken,
