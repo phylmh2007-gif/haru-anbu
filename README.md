@@ -89,6 +89,7 @@ python3 -m http.server 8000
   - `app.js`: `DROP_VOLUME` **`0.45` → `0.85`**, 머리말·`window.HaruAnbu.version = '1.1.17'`
   - `index.html` `?v=1.1.17`(styles.css·app.js), `styles.css` 머리말 `(v1.1.17)`(CSS 변경 없음), `sw.js` `VERSION = 'ha-v1.1.17'`·`?v=1.1.17` 쿼리
   - 헤드리스 Chromium(Playwright) **828개 점검 전부 통과**(FAIL 0 · 콘솔 오류 0 · 외부 요청 0 · 404 0): `work/haru-anbu-tests/last_run_v1117.log` — 버전·볼륨 `0.85`·`drop.mp3` 무결성(5,432B · SHA-256)·SW 캐시 `ha-v1.1.17` 기대값 갱신, 오프라인 캐시 재생(duration ≈ 0.27s) 확인
+  - GitHub Pages 라이브 검증: `index.html`·`app.js`·`styles.css`·`sw.js`·`privacy.html`·`assets/drop.mp3` 로컬↔라이브 SHA-256 전부 일치(`work/haru-anbu-tests/live_check_v1117.log`), 라이브 Chromium에서 버전 `1.1.17`·`drop.mp3` 프리로드(볼륨 0.85 · 0.27초)·전환 재생·SW 캐시 `ha-v1.1.17`·외부 요청 0·오류 0 확인(`live_check_v1117_browser.log`)
 
 - **v1.1.16 물방울 '퐁당' 전환음 — 맑고 부드러운 순수 사인파 물방울 소리**
   - 피드백: 카메라 셔터음이 여전히 날카롭다는 지적 → 기포 공명 물리 모델의 **순수 사인파 상승 스윕(Pure Sine Up-chirp)** 물방울 소리로 교체(노이즈·사각파·고주파 배음 0)
