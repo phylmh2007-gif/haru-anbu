@@ -1,7 +1,8 @@
-/* 하루안부 — styles.css (v1.1.22)
+/* 하루안부 — styles.css (v1.1.23)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.23 — 녹음 중 경과 시각 표시(.rec-live·.rec-dot·.rec-elapsed, 깜빡이는 점 recBlink)와 일시 오류 안내(.voice-msg.hint) 스타일 추가 — 끊기지 않는 연속 녹음(v1.1.23 app.js)에 맞춘 음성 카드 표시
  * v1.1.22 — CSS 변경 없음(화면 전환음을 완전히 제거(무음) — app.js·sw.js 변경분과 함께 배포, 스와이프 드래그·슬라이드·스프링백 스타일은 그대로)
  * v1.1.21 — CSS 변경 없음(화면 전환음을 아주 짧은 나무 톡 'Wood Tap' assets/tap.mp3로 교체 — app.js·sw.js 변경분과 함께 배포, 스와이프 드래그·슬라이드·스프링백 스타일은 그대로)
  * v1.1.20 — CSS 변경 없음(화면 전환음을 CC0 1.0 종이/스와이프 '스윽~' 후시 assets/swipe.mp3로 교체 — app.js·sw.js 변경분과 함께 배포)
@@ -571,6 +572,9 @@ a:focus-visible {
   .view {
     transition: none !important;
   }
+  .voice-msg.listening-msg .rec-dot {
+    animation: none !important;
+  }
 }
 
 /* 하위 탭 (진료 전 / 진료 후) */
@@ -907,6 +911,40 @@ a:focus-visible {
 
 .voice-msg.listening-msg .stop-btn:active {
   transform: scale(0.96);
+}
+
+.voice-msg.listening-msg .rec-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-msg.listening-msg .rec-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d9534f;
+  animation: recBlink 1.1s ease-in-out infinite;
+}
+
+.voice-msg.listening-msg .rec-elapsed {
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes recBlink {
+  0%,
+  100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.voice-msg.hint {
+  background: #fff6e6;
+  color: #8a5a12;
 }
 
 .voice-result {
