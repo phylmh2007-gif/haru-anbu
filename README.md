@@ -80,6 +80,20 @@ python3 -m http.server 8000
 - **데이터 삭제**: 브라우저 데이터를 지우면 기록도 사라집니다. 중요한 기록은 요약표의 `[텍스트 복사]`를 안내 문구로 남겨 두도록 했습니다. 앱 안 `[i] → [기록 전체 지우기]`로도 전체 삭제가 가능합니다.
 - **PWA 버전**: 자산을 고칠 때는 `index.html`의 `?v=1.1.23` 쿼리와 `sw.js`의 `VERSION`·`ASSETS`를 함께 올리세요.
 
+## 검증 기록 (2026-12-27)
+
+- **v1.1.23 끊기지 않는 연속 녹음 — 「말로 보육일지」(voice-care-log) 검증 패턴 적용**
+  - 피드백: 12/27 "하루 한 번도, 하루 한 번도 같은 녹음 방식을 채택해서 재수정해 줘."(`하루 한 번` = 「하루안부」) → 「말로 보육일지」에서 검증한 `userStopped`·`pendingInterim`·`onend` 자동 재시작 패턴을 그대로 옮김
+  - `app.js`: `voiceManualStop` → `voiceUserStopped`. `VOICE_MAX_RESTARTS = 24`·`voiceRestartCount` 한도 제거(사용자가 멈추기 전까지 재시작 제한 없음), `VOICE_RESTART_DELAY` 180/80ms → **150ms** 하나로 통일. `voiceDraft`(확정 `finalText` + `pendingInterim` + 진행 중 `interim`)·`commitVoiceFinal`(직전 세션 `pendingInterim`과 새 final이 겹치면 한 번만 남김)·`failVoiceWithError`(치명 오류 전용) 추가. `no-speech`는 그대로 무시, `network`는 종료하지 않고 `음성 인식에 인터넷 연결이 필요해요. 연결되면 다시 들을게요.` 안내(`.voice-msg.hint`)와 1.2초 뒤 재시작. `rec.start()`가 곧바로 실패하면 150ms·300ms…(최대 1.2초) 간격으로 다시 시도. 녹음 중 경과 시각(`00:00` → `00:01`…)을 `.rec-elapsed`로 표시(`voiceElapsedText`·`updateVoiceClock`, 250ms 간격). 듣는 중 안내는 `● 녹음 중 00:00 · 다 말씀하신 뒤 [멈추고 적용] 버튼을 눌러 주세요.`로 바뀜(이전 `듣고 있어요…` 안내 대체)
+  - `styles.css`: `.rec-live`·`.rec-dot`(깜빡임 `recBlink`, `prefers-reduced-motion`에서 정지)·`.rec-elapsed`·`.voice-msg.hint` 추가
+  - `index.html`·`sw.js`: `?v=1.1.23`·`VERSION = 'ha-v1.1.23'`(캐시 버스트), `app.js` 머리말·`window.HaruAnbu.version = '1.1.23'`
+  - **`work/haru-anbu-tests/test_voice_v1123.py`(신규 E2E, 390×844 모의 `SpeechRecognition`) 105개 점검 전부 통과**(`work/haru-anbu-tests/voice_v1123.log`): 안드로이드 크롬 UA 1회 탭 시작(`continuous=false`) → `00:00`→`00:01` 경과 시각 → interim → 무음 `onend` 자동 재연결(150ms) → 새 세션 final이 `pendingInterim`을 덮어써 중복 없음 → 무음 `onend` 6회 연속 + `no-speech` 5회 + **26회 연속 무음(기존 24회 한도 초과)에도 계속 녹음** → `[멈추고 적용]`·카드 재탭 중지로 중복 없이 저장·칩 파싱(성인 진료 전·후, 아동 `38.9도`→`38.9°` 표기 정규화), 데스크톱(`continuous=true`)·삼성 인터넷 누적 시퀀스, `not-allowed`/`service-not-allowed`/`audio-capture`/`language-not-supported`는 즉시 종료+안내+재시작 없음, `network`는 안내 후 1.2초 뒤 재시작, `rec.start()` 2회 실패 후 재시도 성공, 콘솔 오류 0·외부 요청 0
+  - **`work/haru-anbu-tests/test_full.py`**(v1.1.22 테스트를 `test_full_v1122_backup.py`로 백업 후 갱신, N-3 절 신규 33개): 헤드리스 Chromium **858개 점검 전부 통과**(FAIL 0 · 콘솔 오류 0 · 외부 요청 0 · 404 0): `work/haru-anbu-tests/last_run_v1123.log`
+  - **`python3 scripts/check_delivery.py --web-app web-apps/haru-anbu --privacy` → `RESULT: PASS (8 check(s) passed)`**: index.html이 불러오는 외부 스크립트(`app.js`) 안의 `beforeinstallprompt`·`serviceWorker` 등록도 검사하도록 `scripts/check_delivery.py` 보완(voice-care-log·ingye-kok도 PASS 유지)
+  - `app.js` 문법 검사: `esprima.parseScript` OK — 이 환경에 `node` 명령이 없어 계획서의 대안 파서 사용
+  - 스크린샷(`work/haru-anbu-tests/screenshots_v1123/`): `v1123_adult_recording.png`(성인 녹음 중 — 빨간 점·녹음 중 00:02·`멈추고 적용`), `v1123_adult_after_stop.png`(성인 중지 후 결과), `v1123_child_recording.png`(아동 녹음 중), `v1123_child_after_stop.png`(아동 중지 후 결과), `v1123_not_allowed.png`(권한 거부 안내), `v1123_live_recording.png`(라이브 녹음 중)
+  - GitHub Pages 라이브 검증(커밋 `b8fcb9d`): `https://phylmh2007-gif.github.io/haru-anbu/` HTTP 200, `index.html`·`app.js`·`styles.css`·`sw.js`·`privacy.html`·`manifest.json` 로컬↔라이브 SHA-256 전부 일치(`index` `395ef677…` · `app.js` `a221a091…` · `styles.css` `000e1dcd…` · `sw.js` `163dfd92…` · `privacy.html` `ad1e4236…` · `manifest.json` `9807ef7b…`; `work/haru-anbu-tests/live_check_v1123.log`), 라이브 Chromium에서 버전 `1.1.23`·탭 1회 녹음(`녹음 중 00:00`)·무음 `onend` 2회 자동 재연결(인스턴스 1→2→3)·중복 없는 누적 `“어젯밤 다섯 시간 자고 두통이 있어”`·중지 후 `#adultNote` 저장·재시작 없음·SW 캐시 `ha-v1.1.23`(14개)·외부 요청 0·오류 0 확인(`work/haru-anbu-tests/live_check_v1123_browser.log`)
+
 ## 검증 기록 (2026-12-20)
 
 - **v1.1.22 화면 전환음 완전 제거(무음)**
