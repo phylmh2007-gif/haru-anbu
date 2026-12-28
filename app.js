@@ -1,6 +1,9 @@
-/* 하루안부 — app.js (v1.1.23)
+/* 하루안부 — app.js (v1.1.24)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.24 — 안드로이드 뒤로가기(버튼·제스처) 대응: 열린 모달·요약표·아동 탭·'진료 후' 탭마다 history 항목 하나를 쌓아(pushState),
+ *             뒤로가기(popstate)면 가장 위에 열린 것부터 닫거나(모달→요약표) 기본 화면으로 돌아간다(아동→성인, 진료 후→진료 전).
+ *             UI로 닫을 때는 history.back()으로 항목을 정리해 두 번 눌러야 닫히는 잔여 항목을 남기지 않는다.
  * v1.1.23 — 음성 입력을 「말로 보육일지」(voice-care-log) 검증본과 같은 '끊기지 않는 연속 녹음' 방식으로 재정비:
  *             마이크를 한 번 누르면(userStopped=false) 사용자가 다시 눌러 중지하기 전까지 무음·no-speech·onend에도
  *             150ms(VOICE_RESTART_DELAY) 뒤 새 SpeechRecognition으로 자동 재시작(재시작 횟수 제한 없음).
@@ -683,6 +686,97 @@
     toastTimer: null,
     speakErrorShown: false
   };
+
+  /* ───────────── 안드로이드 뒤로가기 대응 ───────────── */
+  // 열린 레이어(모달·요약표·아동 탭·'진료 후' 탭)마다 history 항목 하나를 쌓는다.
+  //  · 화면 상태에서 열린 레이어 id 목록(우선순위 순: 뒤일수록 위)을 계산해 맞춘다
+  //  · UI로 닫으면 history.back()으로 항목을 정리해 '두 번 눌러야 닫히는' 잔여 항목을 남기지 않고,
+  //  · popstate(뒤로가기)면 가장 위 레이어부터 닫거나 기본 화면으로 돌아간다.
+  var BackNav = (function () {
+    var KEY = '__backNav';
+    var APP = 'haru-anbu';
+    var stack = [];
+    var closers = {};
+    var busy = false;
+    var pending = false;
+    var scheduled = false;
+    var started = false;
+
+    function depth() {
+      var s = window.history.state;
+      return s && s[KEY] === APP && typeof s.d === 'number' ? s.d : 0;
+    }
+
+    function run() {
+      scheduled = false;
+      if (busy || pending) return;
+      var d = depth();
+      if (!started) {
+        started = true;
+        // 새로고침·앱 재실행으로 새 문서가 열렸는데 이전 history 항목(d>0)이 남아 있으면
+        // 뒤로 보내지 않고 현재 항목을 기준(0)으로 다시 맞춘 뒤, 지금 화면에 필요한 만큼 새로 쌓는다.
+        if (d > 0 && stack.length < d) {
+          try { window.history.replaceState({ __backNav: APP, d: 0 }, ''); } catch (e) {}
+          d = 0;
+        }
+      }
+      if (stack.length > d) {
+        for (var i = d + 1; i <= stack.length; i++) {
+          try { window.history.pushState({ __backNav: APP, d: i }, ''); } catch (e) {}
+        }
+      } else if (stack.length < d) {
+        pending = true;
+        try { window.history.back(); } catch (e) { pending = false; }
+      }
+    }
+
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      if (typeof Promise === 'function') Promise.resolve().then(run);
+      else setTimeout(run, 0);
+    }
+
+    window.addEventListener('popstate', function (e) {
+      var s = e.state;
+      var d = s && s[KEY] === APP && typeof s.d === 'number' ? s.d : 0;
+      if (pending) { pending = false; schedule(); return; }
+      var toClose = [];
+      while (stack.length > d) toClose.push(stack.pop());
+      if (toClose.length) {
+        busy = true;
+        try {
+          for (var i = 0; i < toClose.length; i++) {
+            var fn = closers[toClose[i]];
+            if (typeof fn === 'function') { try { fn(); } catch (err) {} }
+          }
+        } finally { busy = false; }
+      }
+      schedule();
+    });
+
+    return {
+      register: function (id, fn) { closers[id] = fn; },
+      set: function (ids) {
+        stack = ids.slice();
+        schedule();
+      }
+    };
+  })();
+
+  // 지금 화면 상태에서 열려 있는 레이어를 우선순위 순서로 계산한다(뒤일수록 위에 있다).
+  function syncBackNav() {
+    var ids = [];
+    if (state.view === 'child') ids.push('child');
+    else if (state.view === 'adult' && state.ui.adultTab === 'post') ids.push('post');
+    else if (state.view === 'summary') {
+      if (state.summaryFrom === 'child') ids.push('child');
+      else if (state.ui.adultTab === 'post') ids.push('post');
+      ids.push('summary');
+    }
+    if (state.modal) ids.push('modal');
+    BackNav.set(ids);
+  }
 
   var deferredPrompt = null;
   var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -1937,6 +2031,7 @@
     else renderSummary();
     renderBottom();
     renderModal();
+    syncBackNav();
   }
 
   /* ───────────── 동작: 화면 전환 ───────────── */
@@ -3155,6 +3250,19 @@
 
   function init() {
     loadState();
+    // 뒤로가기로 닫을 때의 동작 — 가장 위에 열린 레이어부터 순서대로
+    BackNav.register('child', function () { setView('adult'); });
+    BackNav.register('post', function () {
+      if (state.voice && state.voice.status === 'listening') stopVoice(true);
+      state.ui.adultTab = 'pre';
+      saveUi();
+      render();
+    });
+    BackNav.register('summary', function () { closeSummary(); });
+    BackNav.register('modal', function () {
+      if (state.modal && state.modal.type === 'onboarding') { finishOnboarding(); return; }
+      closeModal();
+    });
     document.addEventListener('click', onDocClick);
     document.addEventListener('input', onDocInput);
     document.addEventListener('change', onDocChange);
@@ -3191,7 +3299,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.23',
+    version: '1.1.24',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,
