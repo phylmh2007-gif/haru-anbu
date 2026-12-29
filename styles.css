@@ -1,7 +1,8 @@
-/* 하루안부 — styles.css (v1.1.24)
+/* 하루안부 — styles.css (v1.1.25)
  * 모바일 퍼스트(최대폭 480px) · 성인 스카이·틸 / 아동 피치·테라코타 테마
  * 글씨체: 나눔스퀘어라운드(NanumSquareRound, SIL OFL 1.1 · NAVER) — fonts/nanum-square-round.css 에서 로컬 로드
  *   실제 굵기 3종 400 Regular / 700 Bold / 800 ExtraBold (합성 굵기 없음)
+ * v1.1.25 — 음성 인식 안정성 보강(app.js)만 추가, 스타일 변경 없음
  * v1.1.24 — 뒤로가기 대응(app.js)만 추가, 스타일 변경 없음
  * v1.1.23 — 녹음 중 경과 시각 표시(.rec-live·.rec-dot·.rec-elapsed, 깜빡이는 점 recBlink)와 일시 오류 안내(.voice-msg.hint) 스타일 추가 — 끊기지 않는 연속 녹음(v1.1.23 app.js)에 맞춘 음성 카드 표시
  * v1.1.22 — CSS 변경 없음(화면 전환음을 완전히 제거(무음) — app.js·sw.js 변경분과 함께 배포, 스와이프 드래그·슬라이드·스프링백 스타일은 그대로)

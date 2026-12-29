@@ -1,6 +1,9 @@
-/* 하루안부 — app.js (v1.1.24)
+/* 하루안부 — app.js (v1.1.25)
  * 비진단·사실 기록 전용 / 100% 내 폰 저장(localStorage) / 성인·아동 분리 저장
  * 기록은 외부 서버로 보내지 않는다(사용자가 [의견 보내기]를 누를 때만 설문 3문항을 Google Forms로 전송). 회원가입·외부 API 호출 없음.
+ * v1.1.25 — 음성 인식 안정성 보강: 모든 기기에서 continuous=false + onend 뒤 150ms 자동 재시작 유지,
+ *             [멈추고 적용] 뒤 마지막 final·onend를 최대 1.8초(VOICE_STOP_FALLBACK) 기다렸다가 반영해 끝말을 놓치지 않음,
+ *             세션 신원 가드(recog === r)·ev.resultIndex 읽기 유지, network는 치명 오류로 즉시 중단·안내.
  * v1.1.24 — 안드로이드 뒤로가기(버튼·제스처) 대응: 열린 모달·요약표·아동 탭·'진료 후' 탭마다 history 항목 하나를 쌓아(pushState),
  *             뒤로가기(popstate)면 가장 위에 열린 것부터 닫거나(모달→요약표) 기본 화면으로 돌아간다(아동→성인, 진료 후→진료 전).
  *             UI로 닫을 때는 history.back()으로 항목을 정리해 두 번 눌러야 닫히는 잔여 항목을 남기지 않는다.
@@ -2395,31 +2398,35 @@
 
   /* ───────────── 동작: 음성 ───────────── */
 
-  // v1.1.23 — 「말로 보육일지」(voice-care-log) 검증본과 같은 '끊기지 않는 연속 녹음' 방식.
+  // v1.1.25 — 「말로 보육일지」(voice-care-log) 검증본과 같은 '끊기지 않는 연속 녹음' 방식.
   //  · 마이크를 한 번 누르면 voiceUserStopped = false 로 녹음 시작. 사용자가 다시 눌러 멈추기 전까지 계속 듣는다.
-  //  · 안드로이드 크롬·삼성 인터넷은 continuous = true일 때 results를 앞부분부터 누적해 다시 보내 같은 말이
-  //    여러 번 붙으므로, 모바일은 continuous = false로 두고 브라우저가 onend를 부를 때마다(무음·no-speech·network 등)
-  //    짧은 지연(VOICE_RESTART_DELAY = 150ms) 뒤 새 SpeechRecognition으로 자동 재시작한다. 데스크톱은 continuous = true 유지.
+  //  · 안드로이드 크롬은 continuous = true일 때 results에 이전 문장을 중복 포함하므로 모든 기기에서 continuous = false로 두고,
+  //    브라우저가 onend를 부를 때마다(무음·no-speech 등) 짧은 지연(VOICE_RESTART_DELAY = 150ms) 뒤
+  //    새 SpeechRecognition으로 자동 재시작한다.
   //  · onend로 세션이 끝나면 진행 중이던 interim을 pendingInterim에 보관하고, 다음 세션의 final과 겹치면
   //    한 번만 남긴다(commitVoiceFinal). mergeSpoken이 앞뒤 겹침·누적 덮어쓰기를 합쳐 같은 말이 두 번 붙지 않는다.
-  //  · 권한 거부(not-allowed·service-not-allowed)·마이크 없음(audio-capture)·언어 미지원(language-not-supported)처럼
+  //  · 권한 거부(not-allowed·service-not-allowed)·인터넷 끊김(network)·마이크 없음(audio-capture)·언어 미지원(language-not-supported)처럼
   //    다시 시도해도 소용없는 치명 오류일 때만 깔끔하게 종료하고 안내 문구를 띄운다.
   //  · no-speech 같은 일시 오류나 빈 재시작 횟수는 녹음을 끄지 않는다(재시작 한도 없음). 사용자가 멈출 때까지 계속 듣는다.
+  //  · [멈추고 적용]을 누른 뒤에는 마지막 final이 최대 1.8초(VOICE_STOP_FALLBACK) 늦게 도착해도 놓치지 않고 반영한다.
+  //  · 세션 신원 가드(recog === r)로 이전 세션의 늦은 onend·onresult가 새 세션을 끄거나 덮어쓰지 못한다.
   var voiceUserStopped = false;
   var voiceRestartTimer = null;
+  var voiceStopTimer = null;
   var voiceElapsedTimer = null;
   var voiceStartFailCount = 0;
   var voiceMobileMode = false;
   var VOICE_RESTART_DELAY = 150;          // onend 뒤 자동 재시작까지 기다리는 시간(120~200ms)
-  var VOICE_NETWORK_RESTART_DELAY = 1200; // network 오류가 겹칠 때는 조금 길게 쉬었다 다시 듣는다
+  var VOICE_NETWORK_RESTART_DELAY = 1200; // (예전 network 일시 오류용 값 — 지금은 network를 치명 오류로 즉시 중단)
   var VOICE_START_RETRY_MAX_DELAY = 1200; // rec.start()가 곧바로 실패할 때 다시 시도하는 간격(점점 길게)
+  var VOICE_STOP_FALLBACK = 1800;         // [멈추고 적용] 뒤 마지막 final·onend를 기다리는 최대 시간(ms) — 안드로이드 크롬은 최대 1.8초 늦게 온다
   var VOICE_FATAL_ERRORS = {
     'not-allowed': '마이크 권한이 꺼져 있어요. 주소창 옆 자물쇠(또는 사이트 설정)에서 마이크를 허용해 주세요.',
     'service-not-allowed': '마이크 권한이 꺼져 있어요. 주소창 옆 자물쇠(또는 사이트 설정)에서 마이크를 허용해 주세요.',
+    'network': '음성 인식에 인터넷 연결이 필요해요. 연결을 확인한 뒤 마이크를 다시 눌러 주세요.',
     'audio-capture': '마이크를 찾지 못했어요. 마이크가 연결돼 있는지 확인해 주세요.',
     'language-not-supported': '이 기기는 한국어 음성 인식을 지원하지 않아요. 아래 칸에 말하듯 적어 주세요.'
   };
-  var VOICE_NETWORK_HINT = '음성 인식에 인터넷 연결이 필요해요. 연결되면 다시 들을게요.';
 
   // 음성 조각 비교용 정규화: 공백은 무시하고, 숫자 뒤 '도'/'℃'/'º'는 '°'로 맞춰 비교한다.
   // (삼성 인터넷은 같은 말을 "37.5도" → "37.5°"처럼 표기만 바꿔 다시 보내기도 한다.)
@@ -2532,6 +2539,7 @@
 
   function clearVoiceRecog() {
     if (voiceRestartTimer) { clearTimeout(voiceRestartTimer); voiceRestartTimer = null; }
+    if (voiceStopTimer) { clearTimeout(voiceStopTimer); voiceStopTimer = null; }
     if (recog) {
       var r = recog;
       recog = null;
@@ -2556,11 +2564,39 @@
     }
   }
 
-  function stopVoice(silent) {
+  // 사용자가 [멈추고 적용]을 눌렀을 때. waitFinal=true이면 마지막 final·onend를 최대 VOICE_STOP_FALLBACK(1.8초)까지
+  // 기다렸다가 그때까지 들린 말을 적용한다(안드로이드 크롬은 stop() 뒤 마지막 final이 최대 1.8초 늦게 온다).
+  // 화면 전환·다른 카드로 이동처럼 앱이 곧바로 정리해야 할 때는 waitFinal=false로 즉시 마무리한다.
+  function stopVoice(silent, waitFinal) {
     var v = state.voice;
     var wasListening = !!(v && v.status === 'listening');
     var scope = wasListening ? v.scope : null;
     voiceUserStopped = true;
+    if (!wasListening || !scope) {
+      clearVoiceRecog();
+      stopVoiceClock();
+      listeningScope = null;
+      if (!silent) render();
+      return;
+    }
+    var r = recog;
+    if (waitFinal && r && r.stop) {
+      if (voiceRestartTimer) { clearTimeout(voiceRestartTimer); voiceRestartTimer = null; }
+      stopVoiceClock();
+      listeningScope = null;
+      if (voiceStopTimer) clearTimeout(voiceStopTimer);
+      voiceStopTimer = setTimeout(function () { voiceStopTimer = null; finalizeVoiceStop(silent); }, VOICE_STOP_FALLBACK);
+      try { r.stop(); } catch (e1) { finalizeVoiceStop(silent); }
+      return;
+    }
+    finalizeVoiceStop(silent);
+  }
+
+  function finalizeVoiceStop(silent) {
+    if (voiceStopTimer) { clearTimeout(voiceStopTimer); voiceStopTimer = null; }
+    var v = state.voice;
+    var wasListening = !!(v && v.status === 'listening');
+    var scope = wasListening ? v.scope : null;
     clearVoiceRecog();
     stopVoiceClock();
     listeningScope = null;
@@ -2581,7 +2617,7 @@
   }
 
   function stopVoiceIfListening() {
-    if (state.voice && state.voice.status === 'listening') stopVoice(true);
+    if (state.voice && state.voice.status === 'listening') stopVoice(true, false);
   }
 
   // 치명 오류(권한 거부·마이크 없음·언어 미지원)일 때만 호출한다. 이미 들린 말은 잃지 않고 적용한 뒤 안내한다.
@@ -2666,12 +2702,12 @@
     try { r = new SpeechRec(); } catch (e) { scheduleVoiceStartRetry(scope); return; }
     recog = r;
     var env = detectEnv();
-    // 안드로이드·삼성 인터넷·모바일은 continuous = false로 두어 누적 results 버그를 피하고,
-    // onend에서 자동 재시작으로 [멈추고 적용] 전까지 계속 듣는다. 데스크톱은 continuous = true 유지.
+    // 안드로이드 크롬은 continuous = true일 때 results에 이전 문장을 중복 포함한다.
+    // 모든 기기에서 continuous = false로 두고, onend 때마다 150ms 뒤 자동 재시작해 [멈추고 적용] 전까지 계속 듣는다.
     voiceMobileMode = !!(env.isAndroid || env.isSamsung || env.isIOS || /Mobile/i.test(env.ua || ''));
     r.lang = 'ko-KR';
     r.interimResults = true;
-    r.continuous = !voiceMobileMode;
+    r.continuous = false;
     r.maxAlternatives = 1;
     var sessFinal = '';
     r.onstart = function () {
@@ -2679,12 +2715,14 @@
       voiceStartFailCount = 0;
     };
     r.onresult = function (ev) {
-      if (recog !== r || voiceUserStopped) return;
+      if (recog !== r) return;
       var cur = state.voice;
       if (!cur || cur.scope !== scope || cur.status !== 'listening') return;
       var results = ev && ev.results ? ev.results : [];
+      var resStart = (ev && typeof ev.resultIndex === 'number') ? ev.resultIndex : 0;
+      if (resStart < 0) resStart = 0;
       var sessInterim = '';
-      for (var i = 0; i < results.length; i++) {
+      for (var i = resStart; i < results.length; i++) {
         var res = results[i];
         var txt = res && res[0] && res[0].transcript ? String(res[0].transcript) : '';
         if (!txt) continue;
@@ -2704,12 +2742,11 @@
       var cur = state.voice;
       if (!cur || cur.scope !== scope || cur.status !== 'listening') return;
       if (VOICE_FATAL_ERRORS[code]) { failVoiceWithError(scope, VOICE_FATAL_ERRORS[code]); return; }
-      // no-speech·network 같은 일시 오류는 녹음을 끄지 않는다. 뒤따르는 onend에서 자동 재시작한다.
-      if (code === 'network') { cur.hint = VOICE_NETWORK_HINT; render(); }
+      // no-speech 같은 일시 오류는 녹음을 끄지 않는다. 뒤따르는 onend에서 자동 재시작한다.
     };
     r.onend = function () {
       if (recog !== r) return;
-      if (voiceUserStopped) return;
+      if (voiceUserStopped) { finalizeVoiceStop(); return; }
       var cur = state.voice;
       if (!cur || cur.scope !== scope || cur.status !== 'listening') return;
       // 브라우저가 침묵·일시정지로 스스로 멈췄을 때: 진행 중이던 말을 버리지 않고 pendingInterim에 보관한 뒤
@@ -2799,15 +2836,15 @@
 
   function onVoiceTap(scope) {
     if (state.voice && state.voice.status === 'listening') {
-      if (state.voice.scope === scope) { stopVoice(); return; }
-      stopVoice(true);
+      if (state.voice.scope === scope) { stopVoice(undefined, true); return; }
+      stopVoice(true, false);
     }
     startVoice(scope);
   }
 
   function toggleVoiceKb(scope) {
     if (state.voice && state.voice.status === 'listening' && state.voice.scope === scope) {
-      stopVoice(true);
+      stopVoice(true, false);
     }
     if (state.voice && state.voice.scope === scope) {
       state.voice.kbOpen = !state.voice.kbOpen;
@@ -2931,7 +2968,7 @@
         break;
       case 'saveChildInfo': saveChildInfo(); break;
       case 'adultTab':
-        if (state.voice && state.voice.status === 'listening') stopVoice(true);
+        if (state.voice && state.voice.status === 'listening') stopVoice(true, false);
         state.ui.adultTab = d.tab === 'post' ? 'post' : 'pre';
         saveUi();
         render();
@@ -2993,7 +3030,7 @@
         break;
       }
       case 'voice': onVoiceTap(d.scope); break;
-      case 'voiceStop': stopVoice(); break;
+      case 'voiceStop': stopVoice(undefined, true); break;
       case 'voiceClear':
         if (state.voice && state.voice.scope === d.scope) { state.voice = null; render(); }
         break;
@@ -3253,7 +3290,7 @@
     // 뒤로가기로 닫을 때의 동작 — 가장 위에 열린 레이어부터 순서대로
     BackNav.register('child', function () { setView('adult'); });
     BackNav.register('post', function () {
-      if (state.voice && state.voice.status === 'listening') stopVoice(true);
+      if (state.voice && state.voice.status === 'listening') stopVoice(true, false);
       state.ui.adultTab = 'pre';
       saveUi();
       render();
@@ -3299,7 +3336,7 @@
 
   // 테스트·점검용 노출 (앱 동작에는 쓰지 않음)
   window.HaruAnbu = {
-    version: '1.1.24',
+    version: '1.1.25',
     feedbackForm: FEEDBACK_FORM,
     appendNote: appendNote,
     parseKoreanNote: parseKoreanNote,

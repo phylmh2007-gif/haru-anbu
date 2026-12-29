@@ -79,7 +79,14 @@ python3 -m http.server 8000
 
 - **음성 인식의 처리 위치**: 앱은 음성 파일을 저장·전송하지 않지만, Web Speech API는 브라우저가 제공하는 기능이라 브라우저·OS에 따라 음성 처리가 제조사 서버를 거칠 수 있습니다. 이 내용은 앱 안 `[i] 내 폰만 저장` 안내와 `privacy.html`에 적어 두었습니다.
 - **데이터 삭제**: 브라우저 데이터를 지우면 기록도 사라집니다. 중요한 기록은 요약표의 `[텍스트 복사]`를 안내 문구로 남겨 두도록 했습니다. 앱 안 `[i] → [기록 전체 지우기]`로도 전체 삭제가 가능합니다.
-- **PWA 버전**: 자산을 고칠 때는 `index.html`의 `?v=1.1.24` 쿼리와 `sw.js`의 `VERSION`·`ASSETS`를 함께 올리세요.
+- **PWA 버전**: 자산을 고칠 때는 `index.html`의 `?v=1.1.25` 쿼리와 `sw.js`의 `VERSION`·`ASSETS`를 함께 올리세요.
+
+## 검증 기록 (2026-12-30)
+
+- **v1.1.25 음성 인식 안정성 보강 — 공개 웹앱 6곳 공통 기준**
+  - `app.js`: `r.continuous = false`로 모든 기기 통일(안드로이드 크롬 중복 문장 버그 회피, `onend` 뒤 150ms 자동 재시작 유지), `[멈추고 적용]` 뒤 마지막 `final`·`onend`를 최대 1.8초(`VOICE_STOP_FALLBACK = 1800`) 기다렸다가 반영, `network`를 치명 오류에 추가해 즉시 중단·안내, `ev.resultIndex`부터 읽기, 세션 신원 가드(`recog === r`) 유지
+  - `index.html`·`sw.js`·`styles.css`: `?v=1.1.25`·`VERSION = 'ha-v1.1.25'`·`window.HaruAnbu.version = '1.1.25'`(스타일 변경 없음)
+  - 헤드리스 Chromium(Playwright, 390×844) 모의 `SpeechRecognition` 검수 항목은 작업 보고서에 기록
 
 ## 검증 기록 (2026-12-28)
 
